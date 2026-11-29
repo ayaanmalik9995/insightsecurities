@@ -80,8 +80,57 @@ export const EChart = forwardRef<EChartHandle, Props>(function EChart({ option, 
       aria: { enabled: true, label: { description: ariaLabel } },
       ...option,
     };
+    // New data (a filter or range change) clears any pinned pop-up first.
+    c.dispatchAction({ type: 'hideTip' });
     c.setOption(base, { notMerge: replace, lazyUpdate: false });
   }, [option, ready, reducedMotion, palette, ariaLabel, replace]);
+
+  /*
+   * Phones have no hover, so a tap "pins" a chart's pop-up. Close it the way people expect:
+   * a tap anywhere outside this chart, any scroll, or a second tap on the same spot.
+   */
+  useEffect(() => {
+    const c = chart.current;
+    const host = el.current;
+    if (!c || !host) return;
+    let open = false;
+    let last: { x: number; y: number } | null = null;
+    const hide = () => {
+      if (!open) return;
+      c.dispatchAction({ type: 'hideTip' });
+      open = false;
+      last = null;
+    };
+    const onShow = () => { open = true; };
+    const onHide = () => { open = false; };
+    c.on('showTip', onShow);
+    c.on('hideTip', onHide);
+    const zr = c.getZr();
+    const onTap = (e: { offsetX: number; offsetY: number }) => {
+      if (!window.matchMedia('(pointer: coarse)').matches) return;
+      const same = last && Math.abs(e.offsetX - last.x) < 16 && Math.abs(e.offsetY - last.y) < 48;
+      if (same && open) {
+        // Let the chart finish its own tap handling, then close.
+        window.setTimeout(hide, 0);
+      } else {
+        last = { x: e.offsetX, y: e.offsetY };
+      }
+    };
+    zr.on('click', onTap);
+    const onOutside = (e: PointerEvent) => { if (!host.contains(e.target as Node)) hide(); };
+    let raf = 0;
+    const onScroll = () => { if (open && !raf) raf = requestAnimationFrame(() => { raf = 0; hide(); }); };
+    document.addEventListener('pointerdown', onOutside, true);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      c.off('showTip', onShow);
+      c.off('hideTip', onHide);
+      zr.off('click', onTap);
+      document.removeEventListener('pointerdown', onOutside, true);
+      window.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(raf);
+    };
+  }, [ready]);
 
   useEffect(() => {
     const c = chart.current;
