@@ -1,7 +1,7 @@
 # Conversion report: Worst-case test sector
 
 - Workbook: `PSX_Stress_Model.xlsx` (sha256 8590ab5719a1…)
-- Converted: 2026-11-19T16:06:49.769Z
+- Converted: 2026-11-29T20:15:37.288Z
 - Companies: 14 · quarterly rows: 482 · annual rows: 126 · price rows: 28729
 - Facts written: 19894 · metrics: 41
 - Financials as of 2026-09-30 (2026Q3); balance sheets as of 2026-06-30 (2026Q2); prices to 2026-11-10

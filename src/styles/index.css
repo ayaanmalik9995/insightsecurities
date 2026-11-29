@@ -228,6 +228,54 @@
   transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease !important;
 }
 
+/* Sector hero photo: fades into the green band (down on phones, from the left on desktop). */
+/* Phones/tablets: photo behind the top-right of the headline, fading out left and down. */
+.hero-photo {
+  -webkit-mask-image: linear-gradient(to left, #000 30%, transparent 92%), linear-gradient(to bottom, #000 35%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to left, #000 30%, transparent 92%), linear-gradient(to bottom, #000 35%, transparent 100%);
+  mask-composite: intersect;
+}
+@media (max-width: 1023px) {
+  .hero-photo .hero-photo-img.is-loaded {
+    opacity: 0.5;
+  }
+  [data-theme='dark'] .hero-photo .hero-photo-img.is-loaded {
+    opacity: 0.42;
+  }
+}
+@media (min-width: 1024px) {
+  .hero-photo {
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 38%), linear-gradient(to bottom, #000 70%, transparent 100%);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to right, transparent 0%, #000 38%), linear-gradient(to bottom, #000 70%, transparent 100%);
+    mask-composite: intersect;
+  }
+}
+.hero-photo-img {
+  opacity: 0;
+  transform: scale(1.04);
+  transition: opacity 500ms ease-out, transform 900ms var(--ease-out-quint);
+}
+.hero-photo-img.is-loaded {
+  opacity: 1;
+  transform: none;
+}
+[data-theme='dark'] .hero-photo-img.is-loaded {
+  opacity: 0.85;
+}
+
+/* In-page jump targets clear the sticky nav and company bar. This adds to the page's
+   8rem scroll-padding-top; phones need a little more because the bar wraps to two rows. */
+.jump-target {
+  scroll-margin-top: 1.75rem;
+}
+@media (min-width: 768px) {
+  .jump-target {
+    scroll-margin-top: 0;
+  }
+}
+
 /* Skeleton shimmer */
 @keyframes shimmer {
   from {

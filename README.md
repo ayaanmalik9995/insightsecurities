@@ -69,6 +69,7 @@ The converter writes `data-src/<sector>/convert-report.md` each time: coverage p
    - `aggregates`: sector totals. `sum`, `median` or `ratio_of_sums`, built from any column.
    - `leagueTables`, `valuationMap` (`x`, `y`, `size`), `compare` (columns for the comparison table; `rank:<metric>` adds a rank column), `companyCharts`, `headToHead`.
    - `metricOverrides`: label, unit (`pkr_mn`, `pct`, `x`, `rs`) and direction (`higher`, `lower`, `neutral`) for new columns.
+   - `heroImage` (optional): the sector's banner photo, e.g. `{ "src": "images/sectors/banks", "alt": "…" }`. Put `banks-1376.webp` and `banks-800.webp` in `public/images/sectors/`. Without it, the band shows without a photo. Pharma's photos are AI-generated (Google Gemini) with no real brands; `pharma-alt` is the alternative tablet-press photo.
 3. Run `npm run data`.
 
 **Metric ids are the column headers in snake_case**: "PE TTM" becomes `pe_ttm`, and "Advances to deposits" becomes `advances_to_deposits`. New ratio columns (e.g. bank ratios) are picked up automatically, with a guessed unit and a converter warning until you describe them under `metricOverrides`. The sector switcher, footer, cross-sector page and every chart and table read from this config, so no component changes are needed.
@@ -100,7 +101,13 @@ All data access goes through `src/lib/data.ts` (`DataSource`). Implement the sam
 
 ---
 
-## 5. Analytics
+## 5. Phone app, offline and speed
+
+- **Add to home screen:** the site is an installable web app (`public/manifest.webmanifest`, icons in `public/brand/`). Android Chrome shows "Add Insights to home screen" in the phone menu and the footer; iPhone Safari shows a two-step how-to. It opens full-screen with Insight's green status bar.
+- **Offline:** `public/sw.js` (service worker) stores the app, the live sectors' data and the photos on the first visit, so the last published numbers open without a connection. Pages and data are always fetched fresh when online. The build writes the file list to `dist/precache.json`. Bump `VERSION` in `sw.js` only if you change its caching rules.
+- **Speed:** the header and green band are in the HTML, so they appear before any JavaScript runs. The default sector's data and hero photo download in parallel with the code (preload tags added at build time). The chart engine and company search load only when needed.
+
+## 6. Analytics
 
 `src/lib/analytics.ts` pushes events to `window.dataLayer` when Google Tag Manager is present. Paste the GTM snippet where marked in `index.html`. No IDs are in the code.
 
@@ -116,7 +123,7 @@ All data access goes through `src/lib/data.ts` (`DataSource`). Implement the sam
 
 ---
 
-## 6. What is where
+## 7. What is where
 
 ```
 data-src/<sector>/          sector workbooks (+ convert-report.md)

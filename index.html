@@ -7,6 +7,12 @@
     <meta name="description" content="Sector and company insights for PSX-listed companies from Insight Securities research: profitability, growth, valuation and balance-sheet strength." />
     <meta name="theme-color" content="#00321A" />
     <link rel="icon" type="image/svg+xml" href="/brand/insight-favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Insights" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -23,7 +29,23 @@
     <!-- Analytics: Google Tag Manager / GA4 snippet goes here at deployment (no IDs in this build). -->
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- First paint before any JavaScript: the site header and green band. React replaces this. -->
+      <div aria-hidden="true">
+        <div class="border-b border-line bg-surface">
+          <div class="mx-auto flex h-16 max-w-[1280px] items-center gap-4 px-4 sm:h-[72px] sm:px-6 lg:px-8">
+            <img src="/brand/insight-logo.png" alt="" width="124" height="40" class="h-9 w-auto sm:h-10 [[data-theme=dark]_&]:hidden" />
+            <img src="/brand/footer-logo.png" alt="" width="127" height="40" class="hidden h-9 w-auto sm:h-10 [[data-theme=dark]_&]:block" />
+          </div>
+        </div>
+        <div class="h-14 border-b border-line bg-surface"></div>
+        <div id="shell-band" class="h-[420px] bg-brand-deep"></div>
+      </div>
+      <script>
+        // Only sector overview pages open with the green band; other pages start white.
+        if (/\/(valuation|companies|company|compare|methodology|sectors)(\/|$)/.test(location.pathname)) document.getElementById('shell-band').style.display = 'none';
+      </script>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

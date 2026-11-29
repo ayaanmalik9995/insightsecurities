@@ -29,6 +29,7 @@ interface SectorConfig {
   aggregates?: AggregateDef[]; kpis?: string[]; trend?: unknown; leagueTables?: string[];
   valuationMap?: unknown; compare?: unknown; companyCharts?: unknown; headToHead?: unknown;
   headline?: unknown; metricOverrides?: Record<string, Partial<MetricDef>>;
+  heroImage?: { src: string; alt: string; credit?: string };
 }
 interface AggregateDef {
   id: string; label: string; unit: Unit; type: 'sum' | 'median' | 'ratio_of_sums';
@@ -412,6 +413,7 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
   if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'prices'), { recursive: true });
   const write = (name: string, data: unknown) => writeFileSync(join(dir, name), JSON.stringify(data));
+  if (sector.heroImage) for (const w of [1376, 800]) if (!existsSync(join(ROOT, 'public', `${sector.heroImage.src}-${w}.webp`))) issues.warn(`Hero image public/${sector.heroImage.src}-${w}.webp is missing; the hero will show without a photo.`);
   const notes = readNotes(wb, S.start, [S.quarterly, S.annual, 'Compare', S.companies, S.prices]);
   const sha = createHash('sha256').update(buf).digest('hex');
   const generatedAt = new Date().toISOString();
@@ -435,7 +437,7 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
     config: {
       kpis: sector.kpis ?? [], trend: sector.trend ?? null, leagueTables: sector.leagueTables ?? [],
       valuationMap: sector.valuationMap ?? null, compare: sector.compare ?? null, companyCharts: sector.companyCharts ?? null,
-      headToHead: sector.headToHead ?? null, headline: sector.headline ?? null,
+      headToHead: sector.headToHead ?? null, headline: sector.headline ?? null, heroImage: sector.heroImage ?? null,
     },
     notes,
     filings,
@@ -532,7 +534,7 @@ async function main() {
       console.log(`  ${r.nCo} companies, ${r.facts} facts, financials to ${r.sectorOut.asOf.financials}, prices to ${r.sectorOut.asOf.prices}`);
       console.log(`  ${r.checks} recalculation checks, ${r.mismatches} differences, ${r.warnings.length} warning(s) → ${s.workbook}/convert-report.md`);
       for (const w of r.warnings.slice(0, 5)) console.log(`  ! ${w}`);
-      registry.push({ slug: s.slug, name: s.name, shortName: s.shortName ?? s.name, status: s.status, description: s.description ?? '', asOf: r.sectorOut.asOf, companies: r.nCo });
+      registry.push({ slug: s.slug, name: s.name, shortName: s.shortName ?? s.name, status: s.status, description: s.description ?? '', asOf: r.sectorOut.asOf, companies: r.nCo, heroImage: s.heroImage ?? null });
     } else if (s.status === 'live' || s.status === 'dev') {
       const prev = existsSync(join(OUT, s.slug, 'sector.json')) ? JSON.parse(readFileSync(join(OUT, s.slug, 'sector.json'), 'utf8')) : null;
       registry.push({ slug: s.slug, name: s.name, shortName: s.shortName ?? s.name, status: s.status, description: s.description ?? '', asOf: prev?.asOf ?? null, companies: prev ? JSON.parse(readFileSync(join(OUT, s.slug, 'companies.json'), 'utf8')).length : 0 });

@@ -10,6 +10,7 @@ import { SectorNav } from './components/layout/SectorNav';
 import { SiteFooter } from './components/layout/SiteFooter';
 import { TickerBar } from './components/layout/TickerBar';
 import { DevDataToggle } from './components/layout/DevDataToggle';
+import { InstallHint } from './components/layout/InstallHint';
 import { PageSkeleton } from './components/ui/PageSkeleton';
 import { ComingSoon, NotFound } from './pages/Empty';
 
@@ -86,6 +87,7 @@ function LiveSector({ slug, registry }: { slug: string; registry: Awaited<Return
       <SiteFooter registry={registry} />
       <TickerBar />
       {import.meta.env.DEV && <DevDataToggle />}
+      <InstallHint />
     </SectorProvider>
   );
 }

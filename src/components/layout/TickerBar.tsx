@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { MoveDown, MoveUp } from 'lucide-react';
 import { useSector } from '../../lib/sector-context';
@@ -7,8 +8,39 @@ import { fmt, fmtChange, fmtDate } from '../../lib/format';
  * Bottom ticker in the style of insightsec.com.pk. Shows the LAST CLOSE from the
  * research workbook (not a live feed: live prices are outside this project's scope).
  */
+/**
+ * On phones and tablets the ticker slides away while you scroll down (more room to read)
+ * and returns as soon as you scroll up or reach the end of the page. Desktop keeps it fixed,
+ * as on insightsec.com.pk.
+ */
+function useHideOnScroll() {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    let last = window.scrollY;
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const y = window.scrollY;
+        const atEnd = window.innerHeight + y >= document.documentElement.scrollHeight - 48;
+        if (!mq.matches || y < 80 || atEnd) setHidden(false);
+        else if (y > last + 8) setHidden(true);
+        else if (y < last - 8) setHidden(false);
+        last = y;
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    mq.addEventListener('change', onScroll);
+    return () => { window.removeEventListener('scroll', onScroll); mq.removeEventListener('change', onScroll); cancelAnimationFrame(raf); };
+  }, []);
+  return hidden;
+}
+
 export function TickerBar() {
   const { bundle, slug } = useSector();
+  const hidden = useHideOnScroll();
   const items = bundle.companies.filter((c) => c.price);
   if (!items.length) return null;
   const asOf = bundle.meta.asOf.prices;
@@ -36,14 +68,16 @@ export function TickerBar() {
     );
   };
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 drop-shadow-[0_-3px_10px_rgba(0,0,0,0.18)]" role="region" aria-label={`Last close prices, ${fmtDate(asOf)}`}>
+    <div
+      className="fixed inset-x-0 bottom-0 z-40 drop-shadow-[0_-3px_10px_rgba(0,0,0,0.18)] transition-transform duration-300 ease-[var(--ease-snappy)]"
+      style={{ transform: hidden ? 'translateY(calc(100% + 12px))' : 'none' }}
+      role="region"
+      aria-label={`Last close prices, ${fmtDate(asOf)}`}
+    >
       <div className="flex h-4 items-end">
-        <div className="flex h-full items-center gap-1.5 rounded-tl-[5px] border border-b-0 border-white/10 bg-[#1b1e21] px-2.5 text-[8.5px] font-semibold uppercase tracking-[0.04em] text-[#d2d8d5]">
+        <div className="flex h-full items-center gap-1.5 rounded-t-[5px] border border-b-0 border-white/10 bg-[#1b1e21] px-2.5 text-[8.5px] font-semibold uppercase tracking-[0.04em] text-[#d2d8d5]">
           <span aria-hidden className="size-[5px] rounded-full bg-[#00a34a]" />
           Last close: <span className="text-white">{fmtDate(asOf)}</span>
-        </div>
-        <div className="flex h-full items-center border border-b-0 border-l-0 border-white/10 bg-[#23272a] px-2.5 text-[8.5px] font-semibold uppercase tracking-[0.04em] text-[#aeb8b3]">
-          Source: <span className="ml-1 text-[#00a34a]">research workbook</span>
         </div>
       </div>
       <div className="relative h-12 overflow-hidden border-t border-white/[0.07] bg-ticker-bg">

@@ -1,4 +1,4 @@
-import { Suspense, use, useEffect, useMemo, useState } from 'react';
+import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { GitCompareArrows, Plus } from 'lucide-react';
 import { useSector } from '../lib/sector-context';
@@ -15,6 +15,8 @@ import { tone } from '../components/charts/style';
 import { Delta, Segmented, Skeleton } from '../components/ui/controls';
 import { Disclaimer, Panel, SectionHeading } from '../components/ui/Panel';
 import { NotFound } from './Empty';
+import { CompanyStickyBar } from '../components/CompanyStickyBar';
+import { ShareButton } from '../components/ui/ShareButton';
 import { Boundary, Unavailable } from '../components/ui/Boundary';
 import { useNarrow } from '../lib/useNarrow';
 
@@ -40,6 +42,7 @@ function CompanyView({ ticker }: { ticker: string }) {
   const co = bundle.companyByTicker.get(ticker)!;
   const cc = bundle.meta.config.companyCharts!;
   const [range, setRange] = useState<Range>('12q');
+  const headerRef = useRef<HTMLDivElement>(null);
   const quarters = bundle.periodsFor(ticker, 'Q');
   const years = bundle.periodsFor(ticker, 'FY');
   const last = co.lastQuarter ?? quarters.at(-1)!;
@@ -155,8 +158,9 @@ function CompanyView({ ticker }: { ticker: string }) {
 
   return (
     <div>
+      <CompanyStickyBar ticker={ticker} headerRef={headerRef} price={co.price ? { last: co.price.last, change: dayCh } : null} name={co.name} />
       {/* ------------------------------------------------ header */}
-      <div className="border-b border-line bg-surface">
+      <div ref={headerRef} className="border-b border-line bg-surface">
         <div className="mx-auto max-w-[1280px] px-4 pb-8 pt-8 sm:px-6 sm:pt-10 lg:px-8">
           <nav aria-label="Breadcrumb" className="text-[12.5px] text-muted">
             <Link to={`/${slug}`} className="hover:text-ink">{bundle.meta.name}</Link>
@@ -185,6 +189,8 @@ function CompanyView({ ticker }: { ticker: string }) {
                     <span>last close, {fmtDate(co.price.to)}</span>
                   </p>
                 </div>
+                {/* Phones: share sits beside the price; wider screens keep it at the end of the compare row. */}
+                <ShareButton compactOnPhone className="ml-auto self-center sm:hidden" item={`${slug}_${ticker}`} text={`${co.ticker} · ${co.name}: price, results, margins and valuation on Insight Securities Insights`} />
               </div>
             )}
           </div>
@@ -198,13 +204,14 @@ function CompanyView({ ticker }: { ticker: string }) {
             <Link to={`/${slug}/compare?t=${ticker}`} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-brand-soft px-3 text-[12.5px] font-semibold text-brand-ink transition-colors hover:brightness-95">
               <GitCompareArrows aria-hidden className="size-3.5" />Head-to-head
             </Link>
+            <ShareButton className={`ml-auto ${co.price ? 'hidden sm:block' : ''}`} item={`${slug}_${ticker}`} text={`${co.ticker} · ${co.name}: price, results, margins and valuation on Insight Securities Insights`} />
           </div>
         </div>
       </div>
 
       <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
         {/* ------------------------------------------------ key stats */}
-        <section aria-label="Key statistics" className="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
+        <section id="stats" aria-label="Key statistics" className="jump-target mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
           {stats.map(({ m, def, v, med }) => (
             <div key={m} className="bg-surface p-4">
               <p className="text-[12px] font-medium text-muted">{def.label}</p>
@@ -215,7 +222,7 @@ function CompanyView({ ticker }: { ticker: string }) {
         </section>
 
         {/* ------------------------------------------------ price */}
-        <div className="mt-5">
+        <div id="price" className="jump-target mt-5">
           {co.price ? (
             <Boundary fallback={() => <Unavailable title="Price history could not be loaded" detail="The rest of this page is unaffected. Reload the page to try again." />}>
               <Suspense fallback={<div className="rounded-xl border border-line bg-surface p-6"><Skeleton className="h-5 w-1/2" /><Skeleton className="mt-6 h-[300px] w-full" /></div>}>
@@ -228,7 +235,7 @@ function CompanyView({ ticker }: { ticker: string }) {
         </div>
 
         {/* ------------------------------------------------ income */}
-        <SectionHeading title="Results" lead={`Quarterly figures by calendar quarter. ${co.ticker} reports on a ${fyMonthName(co.fyEndMonth)} year-end, so each quarter also carries its own fiscal label (for example ${fiscalQuarter(last, co.fyEndMonth)}).`} action={rangeControl} />
+        <SectionHeading id="results" title="Results" lead={`Quarterly figures by calendar quarter. ${co.ticker} reports on a ${fyMonthName(co.fyEndMonth)} year-end, so each quarter also carries its own fiscal label (for example ${fiscalQuarter(last, co.fyEndMonth)}).`} action={rangeControl} />
         <div className="grid gap-5 lg:grid-cols-2">
           {flows.map((f) => (
             <Panel
@@ -252,7 +259,7 @@ function CompanyView({ ticker }: { ticker: string }) {
           ))}
         </div>
 
-        <div className="mt-5 grid gap-5 lg:grid-cols-2">
+        <div id="returns" className="jump-target mt-5 grid gap-5 lg:grid-cols-2">
           <Panel
             title={marginTitle}
             titleText={marginTitle}
@@ -272,7 +279,7 @@ function CompanyView({ ticker }: { ticker: string }) {
           />
         </div>
 
-        <SectionHeading title="Valuation and balance sheet" lead="Price multiples use the average share price over each quarter against trailing 12-month profit and sales, and quarter-end equity." />
+        <SectionHeading id="valuation" title="Valuation and balance sheet" lead="Price multiples use the average share price over each quarter against trailing 12-month profit and sales, and quarter-end equity." />
         <div className="grid gap-5 lg:grid-cols-2">
           {valBlocks.map((b) => (
             <Panel
@@ -289,7 +296,7 @@ function CompanyView({ ticker }: { ticker: string }) {
           ))}
         </div>
 
-        <div className="mt-5">
+        <div id="balance" className="jump-target mt-5">
           <Panel
             title={bsTitle}
             titleText={bsTitle}
@@ -434,6 +441,7 @@ function RatioTables({ ticker, quarters, years, lastFY, onCompare }: { ticker: s
   return (
     <>
       <SectionHeading
+        id="ratios"
         title="Full ratio history"
         lead={basis === 'annual' ? `Each fiscal year ends in ${fyMonthName(co.fyEndMonth)}. Years still in progress are marked and left blank until the fourth quarter is in.` : 'The last 12 quarters. Margins and growth are for the quarter; ROE, ROA, P/E and P/S use trailing 12 months.'}
         action={<Segmented label="Basis" value={basis} onChange={setBasis} options={[{ value: 'annual', label: 'Annual' }, { value: 'quarterly', label: 'Quarterly' }]} />}

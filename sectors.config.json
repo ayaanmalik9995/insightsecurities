@@ -1,5 +1,5 @@
 {
-  "$comment": "One entry per sector. To add a sector: put its workbook in data-src/<slug>/, add an entry here with status \"live\", run `npm run data`. Metric ids are the workbook column headers in snake_case (e.g. 'PE TTM' -> pe_ttm). Aggregates/KPIs/league tables reference those ids.",
+  "$comment": "One entry per sector. To add a sector: put its workbook in data-src/<slug>/, add an entry here with status \"live\", run `npm run data`. Metric ids are the workbook column headers in snake_case (e.g. 'PE TTM' -> pe_ttm). Aggregates/KPIs/league tables reference those ids. heroImage.src is a path prefix: the build expects <src>-1376.webp and <src>-800.webp in public/. To use the alternative tablet-press photo, set it to images/sectors/pharma-alt.",
   "defaultSector": "pharma",
   "sectors": [
     {
@@ -243,7 +243,12 @@
           "debt_to_equity"
         ]
       },
-      "metricOverrides": {}
+      "metricOverrides": {},
+      "heroImage": {
+        "src": "images/sectors/pharma",
+        "alt": "Rows of glass pharmaceutical vials and a blister pack of tablets, in deep green light",
+        "credit": "AI-generated image (Google Gemini), no real brands"
+      }
     },
     {
       "slug": "banks",
@@ -507,7 +512,12 @@
           "debt_to_equity"
         ]
       },
-      "metricOverrides": {}
+      "metricOverrides": {},
+      "heroImage": {
+        "src": "images/sectors/pharma",
+        "alt": "Rows of glass pharmaceutical vials and a blister pack of tablets, in deep green light",
+        "credit": "AI-generated image (Google Gemini), no real brands"
+      }
     }
   ]
 }

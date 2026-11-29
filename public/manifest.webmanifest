@@ -1,0 +1,17 @@
+{
+  "name": "Insight Securities Insights",
+  "short_name": "Insights",
+  "description": "Sector and company insights for PSX-listed companies from Insight Securities research.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#00321A",
+  "theme_color": "#00321A",
+  "categories": ["finance", "business"],
+  "icons": [
+    { "src": "brand/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "brand/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

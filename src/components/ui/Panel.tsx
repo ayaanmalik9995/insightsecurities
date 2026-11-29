@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { BarChart3, Table2 } from 'lucide-react';
+import { BarChart3, ListOrdered, Table2 } from 'lucide-react';
 import { DownloadMenu, Segmented, type DownloadAction } from './controls';
 import { DataTable, tableExport, type Column } from './DataTable';
 import type { EChartHandle } from '../charts/EChart';
@@ -41,10 +41,12 @@ interface Props<R> {
   /** Allow image download (price series are view-only). */
   allowPng?: boolean;
   allowData?: boolean;
+  /** Name for the non-table view ("Ranked" for a list view instead of "Chart"). */
+  chartLabel?: 'Chart' | 'Ranked';
 }
 
 /** A section card: insight title, controls, chart or table, notes, source line. */
-export function Panel<R>({ id, title, titleText, subtitle, controls, chart, table, tableFirst, notes, usesPrices, downloadName, className = '', allowPng = true, allowData = true }: Props<R>) {
+export function Panel<R>({ id, title, titleText, subtitle, controls, chart, table, tableFirst, notes, usesPrices, downloadName, className = '', allowPng = true, allowData = true, chartLabel = 'Chart' }: Props<R>) {
   const { bundle, slug } = useSector();
   const { palette } = useTheme();
   const ref = useRef<EChartHandle | null>(null);
@@ -82,7 +84,7 @@ export function Panel<R>({ id, title, titleText, subtitle, controls, chart, tabl
               value={view}
               onChange={setView}
               options={[
-                { value: 'chart', label: <><BarChart3 aria-hidden className="size-3.5" /><span className="sr-only sm:not-sr-only">Chart</span></>, title: 'Chart' },
+                { value: 'chart', label: <>{chartLabel === 'Ranked' ? <ListOrdered aria-hidden className="size-3.5" /> : <BarChart3 aria-hidden className="size-3.5" />}<span className="sr-only sm:not-sr-only">{chartLabel}</span></>, title: chartLabel },
                 { value: 'table', label: <><Table2 aria-hidden className="size-3.5" /><span className="sr-only sm:not-sr-only">Table</span></>, title: 'Table' },
               ]}
             />
@@ -108,7 +110,7 @@ export function Panel<R>({ id, title, titleText, subtitle, controls, chart, tabl
 /** Page section heading (between groups of panels). */
 export function SectionHeading({ id, title, lead, action }: { id?: string; title: string; lead?: ReactNode; action?: ReactNode }) {
   return (
-    <div id={id} className="mb-5 mt-14 flex flex-col gap-2 sm:mt-16 sm:flex-row sm:items-end sm:justify-between">
+    <div id={id} className="jump-target mb-5 mt-14 flex flex-col gap-2 sm:mt-16 sm:flex-row sm:items-end sm:justify-between">
       <div className="max-w-[70ch]">
         <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-ink sm:text-[26px]">{title}</h2>
         {lead && <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{lead}</p>}

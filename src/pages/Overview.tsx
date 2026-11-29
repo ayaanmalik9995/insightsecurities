@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ArrowRight } from 'lucide-react';
 import { useSector } from '../lib/sector-context';
@@ -6,13 +6,14 @@ import { useTheme } from '../lib/theme';
 import { fmt, fmtChange, fmtDate } from '../lib/format';
 import { fiscalQuarter, periodLabel, periodMonth, qShift } from '../lib/periods';
 import { track } from '../lib/analytics';
-import type { Aggregate } from '../lib/types';
+import type { Aggregate, HeroImage } from '../lib/types';
 import { EChart } from '../components/charts/EChart';
 import { columnsOverTime, linesOverTime, rankedBars, sparkline } from '../components/charts/builders';
 import { tone } from '../components/charts/style';
 import { Delta, Segmented, Select } from '../components/ui/controls';
 import { Disclaimer, Panel, SectionHeading } from '../components/ui/Panel';
 import { useNarrow } from '../lib/useNarrow';
+import { ShareButton } from '../components/ui/ShareButton';
 
 type Range = '12q' | '20q' | 'all';
 const RANGE_N: Record<Range, number> = { '12q': 12, '20q': 20, all: Infinity };
@@ -135,21 +136,23 @@ export default function Overview() {
   return (
     <div>
       {/* ------------------------------------------------ research note band */}
-      <section className="bg-brand-deep text-on-deep">
-        <div className="mx-auto grid max-w-[1280px] gap-10 px-4 pb-24 pt-10 sm:px-6 sm:pt-14 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-16 lg:px-8 lg:pb-28">
-          <div className="rise">
+      <section className="relative overflow-hidden bg-brand-deep text-on-deep">
+        {cfg.heroImage && <SectorPhoto image={cfg.heroImage} />}
+        <div className={`relative mx-auto max-w-[1280px] px-4 pb-24 sm:px-6 lg:px-8 lg:pb-28 lg:pt-16 pt-10 sm:pt-14`}>
+          <div className="rise lg:max-w-[50%] xl:max-w-[52%]">
             <h1 className="serif max-w-[22ch] text-[30px] font-semibold leading-[1.12] sm:text-[40px] lg:text-[44px]">{head.title}.</h1>
             {head.deck && <p className="mt-5 max-w-[62ch] text-[15.5px] leading-relaxed text-on-deep-muted sm:text-[17px]">{head.deck}</p>}
-            <div className="mt-7 flex flex-wrap gap-2">
-              <Link to={`/${slug}/valuation`} className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-[14px] font-semibold text-brand-deep transition-transform duration-150 hover:bg-white/90 active:scale-[0.97]">
+            {/* Phones: two even rows (primary + share icon, then browse). Wider: one row. */}
+            <div className="mt-7 grid grid-cols-[1fr_auto] gap-2 sm:flex sm:flex-wrap">
+              <Link to={`/${slug}/valuation`} className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-white px-5 text-[14px] font-semibold text-brand-deep transition-transform duration-150 hover:bg-white/90 active:scale-[0.97]">
                 Who looks cheap? <ArrowRight aria-hidden className="size-4" />
               </Link>
-              <Link to={`/${slug}/companies`} className="inline-flex h-10 items-center rounded-full border border-on-deep-line px-5 text-[14px] font-semibold text-on-deep transition-colors hover:bg-white/5">
+              <ShareButton tone="deep" compactOnPhone className="sm:order-last" item={`${slug}_overview`} text={`${head.title}. Insight Securities sector insights:`} />
+              <Link to={`/${slug}/companies`} className="col-span-2 inline-flex h-10 items-center justify-center rounded-full border border-on-deep-line px-5 text-[14px] font-semibold text-on-deep transition-colors hover:bg-white/5">
                 Browse {bundle.companies.length} companies
               </Link>
             </div>
-          </div>
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-4 self-end border-t border-on-deep-line pt-5 text-[13px] lg:grid-cols-1 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+          <dl className="mt-9 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-on-deep-line pt-5 text-[13px] sm:grid-cols-3">
             {[
               ['Companies covered', `${bundle.companies.length} PSX-listed`],
               ['Results to', `${periodLabel(m.asOf.financialsPeriod)} (${fmtDate(m.asOf.financials)})`],
@@ -163,6 +166,7 @@ export default function Overview() {
               </div>
             ))}
           </dl>
+          </div>
         </div>
       </section>
 
@@ -426,5 +430,38 @@ function LatestData() {
         />
       )}
     </>
+  );
+}
+
+// ------------------------------------------------------------------ hero photo
+/**
+ * Sector photograph (set per sector in sectors.config.json). On phones and tablets it
+ * sits behind the top-right of the headline, cropped to the subject, dimmed and fading
+ * out to the left and bottom so the text stays readable; on desktop it fills the right
+ * of the band and fades in from the left, so text never sits on it.
+ * Decorative: the headline carries the meaning, so the image has empty alt text.
+ */
+function SectorPhoto({ image }: { image: HeroImage }) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [loaded, setLoaded] = useState(false);
+  const base = `${import.meta.env.BASE_URL}${image.src}`;
+  // Already downloaded (it is preloaded with the page)? Show it at once; fade only when it arrives late.
+  useLayoutEffect(() => { if (ref.current?.complete && ref.current.naturalWidth) setLoaded(true); }, []);
+  return (
+    <div aria-hidden className="hero-photo pointer-events-none absolute right-0 top-0 h-[300px] w-[72%] sm:h-[360px] sm:w-[62%] lg:inset-y-0 lg:h-auto lg:w-[56%] xl:w-[60%]">
+      <img
+        ref={ref}
+        src={`${base}-1376.webp`}
+        srcSet={`${base}-800.webp 800w, ${base}-1376.webp 1376w`}
+        sizes="(min-width: 1024px) 64vw, 100vw"
+        alt=""
+        width={1376}
+        height={768}
+        fetchPriority="high"
+        decoding="async"
+        onLoad={() => setLoaded(true)}
+        className={`hero-photo-img h-full w-full object-cover object-[78%_35%] lg:object-[85%_50%] ${loaded ? 'is-loaded' : ''}`}
+      />
+    </div>
   );
 }

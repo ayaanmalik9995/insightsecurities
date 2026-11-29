@@ -10,7 +10,7 @@ import { EChart } from '../components/charts/EChart';
 import { valuationBubbles, type BubbleRow } from '../components/charts/builders';
 import { Segmented, Select } from '../components/ui/controls';
 import { Disclaimer, PageIntro, Panel, SectionHeading } from '../components/ui/Panel';
-import { compareColumns, compareMedians, compareRows, compareSpecs } from '../components/CompareTable';
+import { RankedList, compareColumns, compareMedians, compareRows, compareSpecs } from '../components/CompareTable';
 import { useNarrow } from '../lib/useNarrow';
 
 export default function Valuation() {
@@ -158,6 +158,9 @@ export default function Valuation() {
           usesPrices
           downloadName={`${slug}_comparison_${tablePeriod}`}
           tableFirst
+          chartLabel="Ranked"
+          allowPng={false}
+          chart={() => <RankedList key={tablePeriod + mode} specs={specs} rows={rows} initial={valueSpec?.id} onPick={(t) => nav(`/${slug}/company/${t}`)} />}
           table={{
             rows,
             rowKey: (r) => r.ticker,

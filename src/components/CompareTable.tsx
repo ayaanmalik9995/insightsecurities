@@ -1,9 +1,10 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import type { SectorBundle } from '../lib/data';
 import { median } from '../lib/data';
 import { fmt, STATUS_HELP, STATUS_TEXT, UNIT_LABEL } from '../lib/format';
 import { fyEndLabel } from '../lib/periods';
 import type { Column } from './ui/DataTable';
+import { clippedRange } from './charts/style';
 import type { Cell, Direction, Unit } from '../lib/types';
 
 export interface CompareRow {
@@ -145,4 +146,69 @@ export function compareMedians(specs: CompareSpec[], rows: CompareRow[]) {
     out[s.id] = fmt(median(xs), s.unit);
   }
   return out;
+}
+
+/**
+ * Phone-friendly alternative to the wide comparison table: pick one measure and see
+ * every company ranked best-first, with a bar, the value and the sector median.
+ */
+export function RankedList({ specs, rows, onPick, initial }: { specs: CompareSpec[]; rows: CompareRow[]; onPick: (t: string) => void; initial?: string }) {
+  const metrics = specs.filter((s) => !s.isRank);
+  const [id, setId] = useState(initial && metrics.some((m) => m.id === initial) ? initial : metrics[0]?.id);
+  const spec = metrics.find((m) => m.id === id) ?? metrics[0];
+  if (!spec) return null;
+  const positiveOnly = spec.unit === 'x' && spec.direction === 'lower';
+  const ok = rows.filter((r) => r.cells[spec.id]?.s === 'ok' && (!positiveOnly || r.cells[spec.id].v! > 0));
+  const rest = rows.filter((r) => !ok.includes(r));
+  const sorted = [...ok].sort((a, b) => (spec.direction === 'lower' ? a.cells[spec.id].v! - b.cells[spec.id].v! : b.cells[spec.id].v! - a.cells[spec.id].v!));
+  const vals = sorted.map((r) => r.cells[spec.id].v!);
+  const med = median(vals);
+  // Outliers (e.g. a 120x P/E) are capped so they don't flatten every other bar; the value shows the truth.
+  const r = clippedRange(vals, { includeZero: true, q: 0.85, pad: 1 });
+  const lo = r.min, hi = r.max;
+  const span = hi - lo || 1;
+  const x = (v: number) => ((Math.min(hi, Math.max(lo, v)) - lo) / span) * 100;
+  return (
+    <div className="px-2 pb-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+        <label className="flex items-center gap-2 text-[12.5px] text-muted">
+          Rank by
+          <select
+            value={spec.id}
+            onChange={(e) => setId(e.target.value)}
+            className="h-8 rounded-lg border border-line bg-surface px-2.5 text-[13px] font-medium text-ink"
+          >
+            {metrics.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
+        </label>
+        <span className="text-[11.5px] text-faint">{spec.direction === 'lower' ? 'Lowest (cheapest) first' : spec.direction === 'higher' ? 'Highest first' : 'Largest first'} · median {fmt(med, spec.unit)}</span>
+      </div>
+      <ol className="divide-y divide-line rounded-lg border border-line">
+        {sorted.map((r, i) => {
+          const v = r.cells[spec.id].v!;
+          const style = heat(vals, v, spec.direction, positiveOnly);
+          return (
+            <li key={r.ticker}>
+              <button type="button" onClick={() => onPick(r.ticker)} className="grid w-full grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-2 active:bg-surface-3">
+                <span className="num text-[12px] font-semibold text-faint">{i + 1}</span>
+                <span className="min-w-0">
+                  <span className="block truncate text-[13.5px]"><b className="font-semibold text-ink">{r.ticker}</b> <span className="text-muted">{r.name}</span></span>
+                  <span aria-hidden className="relative mt-1.5 block h-1.5 rounded-full bg-surface-3">
+                    <span className="absolute inset-y-0 rounded-full" style={{ left: `${Math.min(x(0), x(v))}%`, width: `${Math.max(1.5, Math.abs(x(v) - x(0)))}%`, background: style?.backgroundColor ? style.backgroundColor.replace(/\d+%, transparent/, '70%, transparent') : 'var(--data-2)' }} />
+                    {med !== null && <span className="absolute -inset-y-1 w-px bg-muted" style={{ left: `${x(med)}%` }} />}
+                  </span>
+                </span>
+                <span className={`num text-[13.5px] font-semibold ${v < 0 && spec.direction !== 'neutral' ? 'text-neg' : 'text-ink'}`}>{fmt(v, spec.unit)}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {rest.length > 0 && (
+        <p className="mt-2 text-[12px] text-muted">
+          Not ranked: {rest.map((r) => `${r.ticker} (${r.cells[spec.id]?.s === 'ok' ? 'negative' : STATUS_TEXT[r.cells[spec.id]?.s ?? 'blank'] === '—' ? 'no balance sheet' : STATUS_TEXT[r.cells[spec.id].s]})`).join(', ')}.
+        </p>
+      )}
+    </div>
+  );
 }

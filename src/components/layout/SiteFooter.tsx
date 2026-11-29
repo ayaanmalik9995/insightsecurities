@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
-import { Mail, MapPin, Phone } from 'lucide-react';
+import { Download, Mail, MapPin, Phone } from 'lucide-react';
+import { useInstall } from '../../lib/install';
 import type { Registry } from '../../lib/types';
 import { fmtDate } from '../../lib/format';
 import { Logo } from './SiteHeader';
@@ -40,6 +41,7 @@ export function SiteFooter({ registry }: { registry: Registry }) {
             {asOf && <li className="num">Financials to {fmtDate(asOf.financials)}</li>}
             {asOf && <li className="num">Prices to {fmtDate(asOf.prices)}</li>}
             <li><a href="https://insightsec.com.pk/" className="transition-colors hover:text-white">insightsec.com.pk</a></li>
+            <InstallLink />
           </ul>
         </div>
         <div>
@@ -57,5 +59,17 @@ export function SiteFooter({ registry }: { registry: Registry }) {
         </p>
       </div>
     </footer>
+  );
+}
+
+function InstallLink() {
+  const install = useInstall();
+  if (!install.canInstall) return null;
+  return (
+    <li>
+      <button type="button" onClick={() => install.prompt()} className="inline-flex items-center gap-1.5 font-semibold text-white transition-opacity hover:opacity-80">
+        <Download aria-hidden className="size-4" /> Add to home screen
+      </button>
+    </li>
   );
 }

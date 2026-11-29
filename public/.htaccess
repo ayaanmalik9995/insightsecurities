@@ -16,7 +16,11 @@
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
   # Data and the page itself are refreshed whenever a workbook is republished.
-  <FilesMatch "\.(json|html)$">
+  <FilesMatch "\.(json|html|webmanifest)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  # The service worker must always be re-checked so updates reach installed copies.
+  <FilesMatch "^sw\.js$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
 </IfModule>

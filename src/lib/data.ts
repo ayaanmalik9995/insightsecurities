@@ -17,7 +17,8 @@ export interface DataSource {
 const BASE = `${import.meta.env.BASE_URL}data`;
 
 async function getJSON<T>(url: string): Promise<T> {
-  const res = await fetch(url, { cache: 'no-cache' });
+  // Servers send no-cache for data, so the browser revalidates; the default mode lets HTML preloads be reused.
+  const res = await fetch(url);
   const type = res.headers.get('content-type') ?? '';
   // Static hosts answer a missing file with the app's HTML page (status 200), so check the type too.
   if (!res.ok || !type.includes('json')) throw new Error(`Could not load ${url.replace(BASE, 'data')} (${res.ok ? 'file not found' : `HTTP ${res.status}`}).`);

@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 import { Check, ChevronDown, LayoutGrid, Search } from 'lucide-react';
 import { useSector } from '../../lib/sector-context';
 import { useTheme } from '../../lib/theme';
 import { track } from '../../lib/analytics';
-import { CompanySearch } from './CompanySearch';
+const CompanySearch = lazy(() => import('./CompanySearch').then((m) => ({ default: m.CompanySearch })));
+import { SectionMenuButton } from './SectionSheet';
 
 const TABS = [
   { to: '', label: 'Overview', end: true },
@@ -101,6 +102,8 @@ export function SectorNav() {
   const list = useRef<HTMLDivElement>(null);
   const [ind, setInd] = useState<{ left: number; width: number } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchUsed = useRef(false);
+  if (searchOpen) searchUsed.current = true;
   const { reducedMotion } = useTheme();
 
   useLayoutEffect(() => {
@@ -125,9 +128,12 @@ export function SectorNav() {
   return (
     <div className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-md supports-[backdrop-filter]:bg-surface/80">
       <div className="mx-auto flex h-14 max-w-[1280px] items-center gap-3 px-4 sm:px-6 lg:px-8">
-        <SectorSwitcher />
-        <nav aria-label="Sector sections" className="relative -mb-px min-w-0 flex-1 self-stretch">
-          <div ref={list} className="relative flex h-full items-stretch gap-1 overflow-x-auto [scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,black_82%,transparent)] [&::-webkit-scrollbar]:hidden">
+        {/* Phones: one button that says where you are and opens the section sheet. */}
+        <SectionMenuButton />
+        {/* Tablet and desktop: sector switcher and tabs, all visible. */}
+        <div className="hidden md:block"><SectorSwitcher /></div>
+        <nav aria-label="Sector sections" className="relative -mb-px hidden min-w-0 flex-1 self-stretch md:block">
+          <div ref={list} className="relative flex h-full items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {TABS.map((t) => (
               <NavLink
                 key={t.to}
@@ -153,14 +159,15 @@ export function SectorNav() {
           type="button"
           onClick={() => setSearchOpen(true)}
           aria-label="Search companies"
-          className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-muted transition-colors hover:border-line-strong hover:text-ink sm:w-56"
+          className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-[13px] text-muted transition-colors hover:border-line-strong hover:text-ink lg:w-56"
         >
           <Search aria-hidden className="size-4" />
-          <span className="hidden flex-1 text-left sm:inline">Search companies</span>
-          <kbd className="hidden rounded border border-line bg-surface-2 px-1.5 font-sans text-[10.5px] font-medium text-faint sm:inline">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+          <span className="hidden flex-1 text-left lg:inline">Search companies</span>
+          <kbd className="hidden rounded border border-line bg-surface-2 px-1.5 font-sans text-[10.5px] font-medium text-faint lg:inline">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
         </button>
       </div>
-      <CompanySearch open={searchOpen} onOpenChange={setSearchOpen} />
+      {/* The search (and its library) loads the first time it is opened. */}
+      {searchUsed.current && <Suspense fallback={null}><CompanySearch open={searchOpen} onOpenChange={setSearchOpen} /></Suspense>}
     </div>
   );
 }

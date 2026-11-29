@@ -1,10 +1,15 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { echarts, type EChartsOption } from './echarts';
+import type { ECharts } from 'echarts/core';
+import type { EChartsOption } from './echarts';
 import { useTheme } from '../../lib/theme';
 
 export interface EChartHandle {
-  instance: () => echarts.ECharts | null;
+  instance: () => ECharts | null;
 }
+
+// The chart engine (~230 KB) loads on demand, after the page text has painted.
+let engine: Promise<typeof import('./echarts')> | null = null;
+export const loadChartEngine = () => (engine ??= import('./echarts'));
 
 interface Props {
   option: EChartsOption;
@@ -23,8 +28,9 @@ interface Props {
  */
 export const EChart = forwardRef<EChartHandle, Props>(function EChart({ option, height, ariaLabel, onEvents, className, replace = true }, ref) {
   const el = useRef<HTMLDivElement>(null);
-  const chart = useRef<echarts.ECharts | null>(null);
+  const chart = useRef<ECharts | null>(null);
   const [seen, setSeen] = useState(false);
+  const [ready, setReady] = useState(false);
   const { reducedMotion, palette } = useTheme();
 
   useImperativeHandle(ref, () => ({ instance: () => chart.current }), []);
@@ -47,11 +53,17 @@ export const EChart = forwardRef<EChartHandle, Props>(function EChart({ option, 
 
   useEffect(() => {
     if (!seen || !el.current) return;
-    const c = echarts.init(el.current, undefined, { renderer: 'canvas' });
-    chart.current = c;
-    const ro = new ResizeObserver(() => c.resize({ animation: { duration: 0 } }));
-    ro.observe(el.current);
-    return () => { ro.disconnect(); c.dispose(); chart.current = null; };
+    let disposed = false;
+    let ro: ResizeObserver | null = null;
+    loadChartEngine().then(({ echarts }) => {
+      if (disposed || !el.current) return;
+      const c = echarts.init(el.current, undefined, { renderer: 'canvas' });
+      chart.current = c;
+      ro = new ResizeObserver(() => c.resize({ animation: { duration: 0 } }));
+      ro.observe(el.current);
+      setReady(true);
+    });
+    return () => { disposed = true; ro?.disconnect(); chart.current?.dispose(); chart.current = null; setReady(false); };
   }, [seen]);
 
   useEffect(() => {
@@ -69,19 +81,19 @@ export const EChart = forwardRef<EChartHandle, Props>(function EChart({ option, 
       ...option,
     };
     c.setOption(base, { notMerge: replace, lazyUpdate: false });
-  }, [option, seen, reducedMotion, palette, ariaLabel, replace]);
+  }, [option, ready, reducedMotion, palette, ariaLabel, replace]);
 
   useEffect(() => {
     const c = chart.current;
     if (!c || !onEvents) return;
     for (const [name, fn] of Object.entries(onEvents)) c.on(name, fn);
     return () => { for (const name of Object.keys(onEvents)) c.off(name); };
-  }, [onEvents, seen]);
+  }, [onEvents, ready]);
 
   return (
     <div className={className} style={{ height, width: '100%', position: 'relative' }}>
       <div ref={el} role="img" aria-label={ariaLabel} style={{ height: '100%', width: '100%' }} />
-      {!seen && <div className="skeleton absolute inset-0 opacity-60" aria-hidden />}
+      {!ready && <div className="skeleton absolute inset-0 opacity-60" aria-hidden />}
     </div>
   );
 });

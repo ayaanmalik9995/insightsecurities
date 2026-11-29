@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-11-19T16:06:49.885Z",
+ "generatedAt": "2026-11-29T20:15:37.581Z",
  "defaultSector": "pharma",
  "sectors": [
   {
@@ -15,7 +15,12 @@
     "balanceSheetPeriod": "2026Q2",
     "prices": "2026-11-10"
    },
-   "companies": 13
+   "companies": 13,
+   "heroImage": {
+    "src": "images/sectors/pharma",
+    "alt": "Rows of glass pharmaceutical vials and a blister pack of tablets, in deep green light",
+    "credit": "AI-generated image (Google Gemini), no real brands"
+   }
   },
   {
    "slug": "banks",
@@ -51,7 +56,12 @@
     "balanceSheetPeriod": "2026Q2",
     "prices": "2026-11-10"
    },
-   "companies": 14
+   "companies": 14,
+   "heroImage": {
+    "src": "images/sectors/pharma",
+    "alt": "Rows of glass pharmaceutical vials and a blister pack of tablets, in deep green light",
+    "credit": "AI-generated image (Google Gemini), no real brands"
+   }
   }
  ]
 }

@@ -67,6 +67,14 @@ export interface SectorConfig {
   } | null;
   headToHead: { flows: string[]; lines: string[]; dots: string[] } | null;
   headline: { profit: string; valuation: string } | null;
+  /** Sector photo: `src` is a path prefix; files are <src>-1376.webp and <src>-800.webp. */
+  heroImage?: HeroImage | null;
+}
+
+export interface HeroImage {
+  src: string;
+  alt: string;
+  credit?: string;
 }
 
 export interface SectorMeta {
@@ -96,6 +104,7 @@ export interface SectorEntry {
   description: string;
   asOf?: SectorMeta['asOf'] | null;
   companies?: number;
+  heroImage?: HeroImage | null;
 }
 
 export interface Registry {
