@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { BarChart3, ListOrdered, Table2 } from 'lucide-react';
+import { BarChart3, LayoutList, ListOrdered, Table2 } from 'lucide-react';
 import { DownloadMenu, Segmented, type DownloadAction } from './controls';
 import { DataTable, tableExport, type Column } from './DataTable';
 import type { EChartHandle } from '../charts/EChart';
@@ -42,7 +42,7 @@ interface Props<R> {
   allowPng?: boolean;
   allowData?: boolean;
   /** Name for the non-table view ("Ranked" for a list view instead of "Chart"). */
-  chartLabel?: 'Chart' | 'Ranked';
+  chartLabel?: 'Chart' | 'Ranked' | 'List';
 }
 
 /** A section card: insight title, controls, chart or table, notes, source line. */
@@ -84,7 +84,7 @@ export function Panel<R>({ id, title, titleText, subtitle, controls, chart, tabl
               value={view}
               onChange={setView}
               options={[
-                { value: 'chart', label: <>{chartLabel === 'Ranked' ? <ListOrdered aria-hidden className="size-3.5" /> : <BarChart3 aria-hidden className="size-3.5" />}<span className="sr-only sm:not-sr-only">{chartLabel}</span></>, title: chartLabel },
+                { value: 'chart', label: <>{chartLabel === 'Ranked' ? <ListOrdered aria-hidden className="size-3.5" /> : chartLabel === 'List' ? <LayoutList aria-hidden className="size-3.5" /> : <BarChart3 aria-hidden className="size-3.5" />}<span className="sr-only sm:not-sr-only">{chartLabel}</span></>, title: chartLabel },
                 { value: 'table', label: <><Table2 aria-hidden className="size-3.5" /><span className="sr-only sm:not-sr-only">Table</span></>, title: 'Table' },
               ]}
             />

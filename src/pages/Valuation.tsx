@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
+import { CompanyCell } from '../components/ui/DataTable';
 import { useSector } from '../lib/sector-context';
 import { useTheme } from '../lib/theme';
 import { fmt, fmtDate } from '../lib/format';
@@ -113,7 +114,7 @@ export default function Valuation() {
                 onRowClick: (r) => nav(`/${slug}/company/${r.ticker}`),
                 initialSort: { key: 'y', dir: 'asc' },
                 columns: [
-                  { key: 't', header: 'Company', align: 'left', sticky: true, render: (r) => <span><b className="font-semibold">{r.ticker}</b> <span className="text-muted">{r.name}</span></span>, exportValue: (r) => `${r.ticker} · ${r.name}`, sortValue: (r) => r.ticker },
+                  { key: 't', header: 'Company', align: 'left', sticky: true, render: (r) => <CompanyCell ticker={r.ticker} name={r.name} />, exportValue: (r) => `${r.ticker} · ${r.name}`, sortValue: (r) => r.ticker },
                   { key: 'y', header: map.yDef.label, sub: 'x', render: (r) => fmt(r.y, map.yDef.unit), exportValue: (r) => +r.y.toFixed(2), sortValue: (r) => r.y },
                   { key: 'x', header: map.xDef.label, sub: '%', render: (r) => fmt(r.x, map.xDef.unit), exportValue: (r) => +(r.x * 100).toFixed(2), sortValue: (r) => r.x },
                   { key: 's', header: map.sDef.label, sub: 'PKR mn', render: (r) => fmt(r.size, map.sDef.unit), exportValue: (r) => (r.size === null ? null : Math.round(r.size)), sortValue: (r) => r.size },

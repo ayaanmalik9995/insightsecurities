@@ -323,6 +323,23 @@
   animation: rise 360ms var(--ease-out-quint) both;
 }
 
+/* Tables: the frozen first column stays narrow on phones (labels wrap, names are shortened);
+   a column's preferred minimum width (--mw) applies from 640px up. */
+@media (max-width: 639px) {
+  .data-table th.sticky-col,
+  .data-table td.sticky-col {
+    min-width: 7rem;
+    max-width: 9.5rem;
+    white-space: normal;
+  }
+}
+@media (min-width: 640px) {
+  .data-table th,
+  .data-table td {
+    min-width: var(--mw, auto);
+  }
+}
+
 /* Tables: sticky first column on narrow screens */
 .data-table th.sticky-col,
 .data-table td.sticky-col {

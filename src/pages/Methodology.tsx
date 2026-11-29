@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { CompanyCell } from '../components/ui/DataTable';
 import { useSector } from '../lib/sector-context';
 import { fmtDate } from '../lib/format';
 import { fyMonthName, periodLabel } from '../lib/periods';
@@ -106,7 +107,7 @@ export default function Methodology() {
             rows: bundle.companies,
             rowKey: (c) => c.ticker,
             columns: [
-              { key: 'c', header: 'Company', align: 'left', sticky: true, render: (c) => <span><b className="font-semibold">{c.ticker}</b> <span className="text-muted">{c.name}</span></span>, exportValue: (c) => `${c.ticker} · ${c.name}`, sortValue: (c) => c.ticker },
+              { key: 'c', header: 'Company', align: 'left', sticky: true, render: (c) => <CompanyCell ticker={c.ticker} name={c.name} />, exportValue: (c) => `${c.ticker} · ${c.name}`, sortValue: (c) => c.ticker },
               { key: 'fy', header: 'FY ends', align: 'left', render: (c) => fyMonthName(c.fyEndMonth), exportValue: (c) => fyMonthName(c.fyEndMonth), sortValue: (c) => c.fyEndMonth },
               { key: 'from', header: 'First quarter', align: 'left', render: (c) => (c.firstQuarter ? periodLabel(c.firstQuarter) : '—'), exportValue: (c) => (c.firstQuarter ? periodLabel(c.firstQuarter) : ''), sortValue: (c) => c.firstQuarter },
               { key: 'to', header: 'Latest quarter', align: 'left', render: (c) => (c.lastQuarter ? periodLabel(c.lastQuarter) : '—'), exportValue: (c) => (c.lastQuarter ? periodLabel(c.lastQuarter) : ''), sortValue: (c) => c.lastQuarter },

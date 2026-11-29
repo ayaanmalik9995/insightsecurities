@@ -49,10 +49,11 @@ export function DataTable<R>({ columns, rows, rowKey, caption, initialSort, foot
     return withV.map((x) => x.r);
   }, [rows, sort, columns]);
 
-  const pad = dense ? 'px-3 py-2' : 'px-3.5 py-2.5';
+  // Phones: tighter cells so more columns fit beside the frozen first column.
+  const pad = dense ? 'px-2.5 py-2 sm:px-3' : 'px-2.5 py-2 sm:px-3.5 sm:py-2.5';
   return (
     <div className="relative overflow-auto rounded-lg border border-line" style={maxHeight ? { maxHeight } : undefined} tabIndex={0} role="region" aria-label={caption}>
-      <table className="data-table w-full border-collapse text-[13px]">
+      <table className="data-table w-full border-collapse text-[12.5px] sm:text-[13px]">
         <caption className="sr-only">{caption}</caption>
         <thead className="sticky top-0 z-[3] bg-surface">
           <tr>
@@ -68,7 +69,7 @@ export function DataTable<R>({ columns, rows, rowKey, caption, initialSort, foot
                   className={`${c.sticky ? 'sticky-col' : ''} border-b border-line-strong bg-surface align-bottom font-semibold text-ink-2 ${pad} ${
                     align === 'left' ? 'text-left' : align === 'center' ? 'text-center' : 'text-right'
                   }`}
-                  style={{ minWidth: c.minWidth }}
+                  style={c.minWidth ? ({ '--mw': `${c.minWidth}px` } as CSSProperties) : undefined}
                 >
                   {c.sortValue ? (
                     <button
@@ -107,7 +108,7 @@ export function DataTable<R>({ columns, rows, rowKey, caption, initialSort, foot
                     key={c.key}
                     title={c.title?.(r)}
                     className={`${c.sticky ? 'sticky-col' : ''} ${pad} ${align === 'left' ? 'text-left' : align === 'center' ? 'text-center' : 'num text-right'} whitespace-nowrap transition-colors group-hover/row:bg-surface-2 ${c.cellClass?.(r) ?? ''}`}
-                    style={c.cellStyle?.(r)}
+                    style={{ ...(c.cellStyle?.(r) ?? {}), ...(c.minWidth ? ({ '--mw': `${c.minWidth}px` } as CSSProperties) : {}) }}
                   >
                     {c.render(r)}
                   </td>
@@ -135,4 +136,18 @@ export function tableExport<R>(columns: Column<R>[], rows: R[]) {
     columns: columns.map((c) => `${c.exportHeader ?? (typeof c.header === 'string' ? c.header : c.key)}${c.sub ? ` (${c.sub})` : ''}`),
     rows: rows.map((r) => columns.map((c) => (c.exportValue ? c.exportValue(r) : null))),
   };
+}
+
+/**
+ * Company label for table rows. Wide screens: "TICKER  Full name" on one line.
+ * Phones: ticker, with the name as a small second line cut off with an ellipsis,
+ * so the frozen first column stays narrow and the numbers get the room.
+ */
+export function CompanyCell({ ticker, name }: { ticker: string; name: string }) {
+  return (
+    <span className="block" title={name}>
+      <b className="font-semibold text-ink">{ticker}</b>
+      <span className="block max-w-[7.5rem] truncate text-[11px] leading-tight text-muted sm:ml-2 sm:inline sm:max-w-none sm:text-[13px] sm:leading-normal">{name}</span>
+    </span>
+  );
 }

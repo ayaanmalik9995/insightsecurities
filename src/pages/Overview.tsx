@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ArrowRight } from 'lucide-react';
+import { CompanyCell } from '../components/ui/DataTable';
 import { useSector } from '../lib/sector-context';
 import { useTheme } from '../lib/theme';
 import { fmt, fmtChange, fmtDate } from '../lib/format';
@@ -354,7 +355,7 @@ function LeagueTables({ onPick }: { onPick: (ticker: string) => void }) {
                 rowKey: (r) => r.ticker,
                 columns: [
                   { key: 'rank', header: '#', align: 'left', render: (r) => sorted.indexOf(r) + 1, exportValue: (r) => sorted.indexOf(r) + 1 },
-                  { key: 'ticker', header: 'Company', align: 'left', sticky: true, render: (r) => <span><b className="font-semibold text-ink">{r.ticker}</b> <span className="text-muted">{r.name}</span></span>, exportValue: (r) => `${r.ticker} · ${r.name}`, sortValue: (r) => r.ticker },
+                  { key: 'ticker', header: 'Company', align: 'left', sticky: true, render: (r) => <CompanyCell ticker={r.ticker} name={r.name} />, exportValue: (r) => `${r.ticker} · ${r.name}`, sortValue: (r) => r.ticker },
                   { key: 'v', header: def.label, sub: def.unit === 'pkr_mn' ? 'PKR mn' : def.unit === 'pct' ? '%' : def.unit === 'rs' ? 'Rs' : 'x', render: (r) => fmt(r.v, def.unit), exportValue: (r) => (def.unit === 'pct' ? +(r.v! * 100).toFixed(2) : +r.v!.toFixed(2)), sortValue: (r) => r.v },
                 ],
                 onRowClick: (r) => onPick(r.ticker),
@@ -418,7 +419,7 @@ function LatestData() {
             rowKey: (r) => r.ticker,
             onRowClick: (r) => nav(`/${slug}/company/${r.ticker}`),
             columns: [
-              { key: 'c', header: 'Company', align: 'left', sticky: true, minWidth: 200, render: (r) => <span><b className="font-semibold text-ink">{r.ticker}</b> <span className="text-muted">{r.name}</span></span>, exportValue: (r) => `${r.ticker} · ${r.name}`, sortValue: (r) => r.ticker },
+              { key: 'c', header: 'Company', align: 'left', sticky: true, minWidth: 200, render: (r) => <CompanyCell ticker={r.ticker} name={r.name} />, exportValue: (r) => `${r.ticker} · ${r.name}`, sortValue: (r) => r.ticker },
               { key: 'q', header: 'Latest results', align: 'left', render: (r) => (r.lastQuarter ? periodLabel(r.lastQuarter) : '—'), exportValue: (r) => (r.lastQuarter ? periodLabel(r.lastQuarter) : ''), sortValue: (r) => r.lastQuarter },
               { key: 'fq', header: 'Company’s own period', align: 'left', render: (r) => (r.lastQuarter ? fiscalQuarter(r.lastQuarter, r.fyEndMonth) : '—'), exportValue: (r) => (r.lastQuarter ? fiscalQuarter(r.lastQuarter, r.fyEndMonth) : '') },
               { key: 'bs', header: 'Balance sheet to', align: 'left', render: (r) => (r.lastBalanceSheet ? <span className={r.lastBalanceSheet === r.lastQuarter ? '' : 'text-accent-ink'}>{periodLabel(r.lastBalanceSheet)}</span> : '—'), exportValue: (r) => (r.lastBalanceSheet ? periodLabel(r.lastBalanceSheet) : ''), sortValue: (r) => r.lastBalanceSheet },

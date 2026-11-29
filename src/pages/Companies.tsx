@@ -6,8 +6,10 @@ import { fyMonthName, periodLabel } from '../lib/periods';
 import { tone } from '../components/charts/style';
 import { Delta } from '../components/ui/controls';
 import { Disclaimer, PageIntro, Panel } from '../components/ui/Panel';
-import type { Column } from '../components/ui/DataTable';
+import { CompanyCell, type Column } from '../components/ui/DataTable';
 import type { Cell } from '../lib/types';
+import { useNarrow } from '../lib/useNarrow';
+import { ChevronRight } from 'lucide-react';
 
 interface Row {
   ticker: string;
@@ -23,6 +25,7 @@ interface Row {
 export default function Companies() {
   const { bundle, slug } = useSector();
   const nav = useNavigate();
+  const narrow = useNarrow();
   const m = bundle.meta;
   useEffect(() => { document.title = `Companies: ${m.name} | Insight Securities Insights`; }, [m.name]);
   const stats = m.config.companyCharts?.stats.filter((s) => bundle.has(s)) ?? [];
@@ -47,7 +50,7 @@ export default function Companies() {
   const biggest = [...rows].sort((a, b) => (b.cells.market_cap?.v ?? 0) - (a.cells.market_cap?.v ?? 0))[0];
 
   const cols: Column<Row>[] = [
-    { key: 'c', header: 'Company', align: 'left', sticky: true, minWidth: 220, render: (r) => <span><b className="font-semibold text-ink">{r.ticker}</b><span className="ml-2 text-muted">{r.name}</span></span>, exportValue: (r) => `${r.ticker} · ${r.name}`, sortValue: (r) => r.ticker },
+    { key: 'c', header: 'Company', align: 'left', sticky: true, minWidth: 220, render: (r) => <CompanyCell ticker={r.ticker} name={r.name} />, exportValue: (r) => `${r.ticker} · ${r.name}`, sortValue: (r) => r.ticker },
     { key: 'fy', header: 'FY end', align: 'left', render: (r) => <span className="text-muted">{fyMonthName(r.fy).slice(0, 3)}</span>, exportValue: (r) => fyMonthName(r.fy), sortValue: (r) => r.fy },
     { key: 'px', header: 'Last close', sub: 'Rs', render: (r) => fmt(r.last, 'rs', { currency: false }), exportValue: (r) => r.last, sortValue: (r) => r.last },
     { key: 'd', header: 'Day', sub: '%', render: (r) => <Delta text={fmtChange(r.day, 'pct')} tone={tone(r.day)} size="xs" />, exportValue: (r) => (r.day === null ? null : +(r.day * 100).toFixed(2)), sortValue: (r) => r.day },
@@ -84,10 +87,13 @@ export default function Companies() {
             id="directory"
             title="Every company at a glance"
             titleText={`${m.name} companies at a glance`}
-            subtitle="Latest quarter for each company; hover a figure for its period. Click a row to open the company."
+            subtitle={narrow ? 'Latest quarter for each company. Tap a company to open it.' : 'Latest quarter for each company; hover a figure for its period. Click a row to open the company.'}
             usesPrices
             downloadName={`${slug}_companies`}
-            tableFirst
+            tableFirst={!narrow}
+            chartLabel="List"
+            allowPng={false}
+            chart={() => <CompanyCards rows={[...rows].sort((a, b) => (b.cells.market_cap?.v ?? -1) - (a.cells.market_cap?.v ?? -1))} ids={ids} onPick={(t) => nav(`/${slug}/company/${t}`)} />}
             table={{ rows, rowKey: (r) => r.ticker, columns: cols, initialSort: { key: 'market_cap', dir: 'desc' }, onRowClick: (r) => nav(`/${slug}/company/${r.ticker}`) }}
             notes="Where a company has not yet filed its latest balance sheet, balance-sheet ratios fall back to the previous quarter (shown on hover)."
           />
@@ -95,5 +101,51 @@ export default function Companies() {
         <Disclaimer />
       </div>
     </div>
+  );
+}
+
+/** Phone-friendly company list: one card per company with price, day change and four key figures. */
+function CompanyCards({ rows, ids, onPick }: { rows: Row[]; ids: string[]; onPick: (t: string) => void }) {
+  const { bundle } = useSector();
+  const pick = ['market_cap', 'pe_ttm', 'roe_ttm', 'net_margin'].filter((id) => ids.includes(id));
+  const show = pick.length >= 2 ? pick : ids.slice(0, 4);
+  return (
+    <ul className="grid gap-2.5 px-2 pb-2 sm:grid-cols-2 lg:grid-cols-3">
+      {rows.map((r) => (
+        <li key={r.ticker}>
+          <button
+            type="button"
+            onClick={() => onPick(r.ticker)}
+            className="w-full rounded-xl border border-line bg-surface p-3.5 text-left transition-colors hover:border-line-strong active:bg-surface-2"
+          >
+            <span className="flex items-start gap-3">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold text-ink">{r.ticker}</span>
+                <span className="block truncate text-[12px] text-muted">{r.name}</span>
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="num block text-[15px] font-semibold text-ink">{fmt(r.last, 'rs')}</span>
+                <Delta size="xs" text={fmtChange(r.day, 'pct')} tone={tone(r.day)} />
+              </span>
+              <ChevronRight aria-hidden className="mt-1 size-4 shrink-0 text-faint" />
+            </span>
+            <span className="mt-3 grid grid-cols-4 gap-2 border-t border-line pt-2.5">
+              {show.map((id) => {
+                const def = bundle.metric(id);
+                const c = r.cells[id];
+                return (
+                  <span key={id} className="min-w-0">
+                    <span className="block truncate text-[10.5px] text-muted">{def.label.replace(' (TTM)', '')}</span>
+                    <span className={`num block text-[13px] font-semibold ${c?.s === 'ok' && c.v! < 0 && def.direction !== 'neutral' ? 'text-neg' : 'text-ink'}`}>
+                      {c?.s === 'ok' ? fmt(c.v, def.unit, { compact: def.unit === 'pkr_mn' }) : STATUS_TEXT[c?.s ?? 'blank']}
+                    </span>
+                  </span>
+                );
+              })}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
