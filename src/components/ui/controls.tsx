@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, Download, FileSpreadsheet, FileText, Image as ImageIcon, MoveDown, MoveUp } from 'lucide-react';
 import { useTheme } from '../../lib/theme';
+import { menuMotion, useFitInView } from '../../lib/popover';
 
 /** Segmented control with a sliding selection indicator. */
 export function Segmented<T extends string>({ value, onChange, options, label, size = 'md', tone = 'default' }: {
@@ -121,6 +122,8 @@ export function DownloadMenu({ actions }: { actions: DownloadAction[] }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useFitInView(menuRef, open);
   const id = useId();
   useEffect(() => {
     if (!open) return;
@@ -148,9 +151,8 @@ export function DownloadMenu({ actions }: { actions: DownloadAction[] }) {
       <div
         id={id}
         role="menu"
-        className={`absolute right-0 top-full z-30 mt-1.5 w-52 origin-top-right rounded-xl border border-line bg-surface p-1 shadow-pop transition-[opacity,transform] duration-150 ease-[var(--ease-snappy)] ${
-          open ? 'visible scale-100 opacity-100' : 'invisible scale-[0.97] opacity-0'
-        }`}
+        ref={menuRef}
+        className={`absolute right-0 top-full z-30 mt-1.5 w-52 origin-top rounded-xl border border-line bg-surface p-1 shadow-pop ${menuMotion(open)}`}
       >
         {actions.map((a) => {
           const m = DL_META[a.kind];

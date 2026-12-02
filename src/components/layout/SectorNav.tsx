@@ -4,6 +4,7 @@ import { Check, ChevronDown, LayoutGrid, Search } from 'lucide-react';
 import { useSector } from '../../lib/sector-context';
 import { useTheme } from '../../lib/theme';
 import { track } from '../../lib/analytics';
+import { menuMotion, useFitInView } from '../../lib/popover';
 const CompanySearch = lazy(() => import('./CompanySearch').then((m) => ({ default: m.CompanySearch })));
 import { SectionMenuButton } from './SectionSheet';
 
@@ -19,6 +20,8 @@ function SectorSwitcher() {
   const { registry, slug } = useSector();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useFitInView(menuRef, open);
   const nav = useNavigate();
   const current = registry.sectors.find((s) => s.slug === slug);
   useEffect(() => {
@@ -46,9 +49,8 @@ function SectorSwitcher() {
       <div
         role="menu"
         aria-label="Sectors"
-        className={`absolute left-0 top-full z-40 mt-1.5 w-72 origin-top-left rounded-xl border border-line bg-surface p-1.5 shadow-pop transition-[opacity,transform] duration-150 ease-[var(--ease-snappy)] ${
-          open ? 'visible scale-100 opacity-100' : 'invisible scale-[0.97] opacity-0'
-        }`}
+        ref={menuRef}
+        className={`absolute left-0 top-full z-40 mt-1.5 w-72 origin-top rounded-xl border border-line bg-surface p-1.5 shadow-pop ${menuMotion(open)}`}
       >
         <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold text-faint">PSX sectors</p>
         {registry.sectors.filter((s) => s.status !== 'dev' || s.slug === slug).map((s) => {

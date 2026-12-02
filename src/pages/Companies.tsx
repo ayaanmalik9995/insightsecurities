@@ -110,7 +110,7 @@ function CompanyCards({ rows, ids, onPick }: { rows: Row[]; ids: string[]; onPic
   const pick = ['market_cap', 'pe_ttm', 'roe_ttm', 'net_margin'].filter((id) => ids.includes(id));
   const show = pick.length >= 2 ? pick : ids.slice(0, 4);
   return (
-    <ul className="grid gap-2.5 px-2 pb-2 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="grid grid-cols-[minmax(0,1fr)] gap-2.5 px-2 pb-2 sm:grid-cols-2 lg:grid-cols-3">
       {rows.map((r) => (
         <li key={r.ticker}>
           <button

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Link2, MessageCircle, Share2 } from 'lucide-react';
 import { track } from '../../lib/analytics';
+import { menuMotion, useFitInView } from '../../lib/popover';
 
 /**
  * Share this page. On phones it opens the phone's own share sheet (WhatsApp, etc.);
@@ -10,6 +11,8 @@ export function ShareButton({ text, item, tone = 'default', className = '', comp
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useFitInView(menuRef, open);
 
   useEffect(() => {
     if (!open) return;
@@ -62,9 +65,8 @@ export function ShareButton({ text, item, tone = 'default', className = '', comp
       </button>
       <div
         role="menu"
-        className={`absolute top-full z-30 mt-1.5 w-48 ${compactOnPhone ? 'right-0 origin-top-right sm:left-0 sm:right-auto sm:origin-top-left' : 'left-0 origin-top-left'} rounded-xl border border-line bg-surface p-1 text-ink shadow-pop transition-[opacity,transform] duration-150 ease-[var(--ease-snappy)] ${
-          open ? 'visible scale-100 opacity-100' : 'invisible scale-[0.97] opacity-0'
-        }`}
+        ref={menuRef}
+        className={`absolute top-full z-30 mt-1.5 w-48 origin-top ${compactOnPhone ? 'right-0 sm:left-0 sm:right-auto' : 'left-0'} rounded-xl border border-line bg-surface p-1 text-ink shadow-pop ${menuMotion(open)}`}
       >
         <button type="button" role="menuitem" tabIndex={open ? 0 : -1} onClick={whatsapp} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13.5px] text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink">
           <MessageCircle aria-hidden className="size-4 text-[#1fa855]" /> WhatsApp
