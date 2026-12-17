@@ -162,4 +162,4 @@ research/                   brand and inspiration analysis (/taste), screenshots
 **Notes for go-live**
 - The disclaimer is placeholder wording, marked "Draft wording", in `src/components/ui/Panel.tsx`. Replace it with Insight's compliance text.
 - The ticker bar shows the **last close worked out from the workbook's market cap**, not live prices (live feeds are outside this project's scope).
-- Charts download as **JPG only**, with the Insight logo top right and a faint Insight watermark. There are no data downloads.
+- Charts download as **JPG only**, with the Insight logo top right and Insight's sign (the green wave, no text) as a faint watermark. There are no data downloads.
