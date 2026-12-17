@@ -20,7 +20,7 @@ from pathlib import Path
 import openpyxl
 
 root = Path(__file__).resolve().parents[2]
-src = root / "data-src" / "pharma" / "PSX_Pharma_Model.xlsx"
+src = root / "data-src" / "pharma" / "previous" / "PSX_Pharma_Model.xlsx"
 out_dir = root / "data-src" / "stress"
 out_dir.mkdir(parents=True, exist_ok=True)
 out = out_dir / "PSX_Stress_Model.xlsx"

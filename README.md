@@ -1,6 +1,6 @@
 # Insight Securities: Insights dashboard
 
-A sector and company analytics site for PSX-listed companies, built by Genesis Solutions for Insight Securities. Every number on every page comes from the research team's sector workbook (`PSX_Pharma_Model.xlsx` format): a converter turns the workbook into static JSON, and the React app reads only that JSON.
+A sector and company analytics site for PSX-listed companies, built by Genesis Solutions for Insight Securities. Every number on every page comes from the research team's sector workbook (pharma: `PSX_Pharma_Model_v2.xlsx`): a converter turns the workbook into static JSON, and the React app reads only that JSON.
 
 - **Live sector:** Pharmaceuticals (13 companies, quarterly data from 2016, daily prices from 2015).
 - **Coming soon:** Commercial Banks, Cement, Fertiliser (shown as "coming soon" until their workbooks are added).
@@ -38,33 +38,47 @@ Open **http://localhost:5173**. `npm run dev` serves the data already in `public
 1. Save the new workbook from Excel, so its formulas are calculated (Excel does this automatically on save).
 2. Optionally check it first:
    ```powershell
-   npm run data -- --check "C:\path\to\PSX_Pharma_Model.xlsx"
+   npm run data -- --check "C:\path\to\PSX_Pharma_Model_v2.xlsx"
    ```
-3. Replace the file in `data-src/pharma/`. The file name does not matter, but keep **exactly one** `.xlsx` in the folder.
+3. Replace the file in `data-src/pharma/`. The file name does not matter, but keep **exactly one** `.xlsx` directly in the folder. (`data-src/pharma/previous/` holds the old workbook, which still supplies the actual daily closing prices up to early November 2026. Do not delete it.)
 4. Run `npm run data`, then `npm run build`, and upload `dist/` (or just `dist/data/` if only the numbers changed).
 
 The converter writes `data-src/<sector>/convert-report.md` each time: coverage per company, as-of dates, recalculation checks and warnings.
 
+### Share prices and share counts (pharma)
+The v2 workbook has daily **market cap** but no share price. The site works the price out: **price = market cap ÷ number of shares**. Actual closing prices from the old workbook are kept up to early November 2026; every later day is worked out this way.
+
+The share counts are in `data-src/pharma/share-counts.csv` (columns `Ticker, From, Shares (mn), Bonus or split, Note`). **When a company issues bonus or right shares, splits or buys back shares, add a line** with the ticker, the date the change took effect (`YYYY-MM-DD`) and the new count in millions. Put `yes` under "Bonus or split" for a bonus issue or split, so earlier prices are adjusted to match. If a count is missed, that company's price jumps on the day of the change; the converter warns about any one-day move above 12%.
+
 **What the converter guarantees**
 - It **fails loudly, and publishes nothing**, if a required sheet or column is missing or renamed. It names the sheet, column, header row and the probable rename, e.g. `"Net sales" (found "Net Sales (PKR)" instead; was it renamed?)`.
 - It fails if formulas have no calculated values (workbook not saved from Excel), if a ticker is not in Companies, if a quarter is entered twice, or if a quarter-end date is not 31 Mar, 30 Jun, 30 Sep or 31 Dec.
-- It re-calculates TTM sales, margins, market cap and P/E independently and reports any difference from the workbook.
+- It re-calculates the workbook's own results independently (trailing-12-month and calendar-year sales, profit, margins, ROE, P/E, P/S and P/B) and reports any difference.
 - It handles the workbook's own conventions:
   - June and December fiscal years.
   - `n/a`, `n/m` and blank cells, each with its meaning.
   - Excel serial dates.
   - Incomplete fiscal years, which are shown as "in progress".
-  - Quarters with no balance sheet: Excel shows net cash = 0 for these, and the converter turns that into "not filed".
+  - Quarters with no balance sheet are shown as "not filed", never as zero.
   - Empty rows inside a sheet: skipped and reported.
 - It writes into a staging folder and swaps it in, so a live site never reads half-written data.
 - **Optional `Filings` sheet:** if a future workbook adds a sheet named `Filings` with columns `Ticker | Date | Title | URL | Type`, the overview's "Latest results loaded" list becomes a real filings list automatically. Without that sheet nothing changes, so today's workbook format keeps working as-is.
 
 ---
 
-## 3. Add a new sector (no code changes)
+## 3. Add a new sector
 
-1. Create `data-src/<slug>/` (e.g. `data-src/banks/`) and put the sector workbook in it. It uses the same sheet structure: `Companies`, `Qtr_Input`, `Annual`, `Prices` (plus `Start`, `Compare` and `Company_View` as in pharma).
-2. In `sectors.config.json`, change that sector's entry to `"status": "live"` and set `"workbook": "data-src/<slug>"`. Copy the pharma entry's other blocks and adjust which metrics matter:
+Each sector's workbook can have its own layout. `"template"` in the sector's `sectors.config.json` entry says which one to use:
+
+| `template` | Layout |
+|---|---|
+| `psx-marketcap` | Pharma v2: calendar years, daily market cap, separate TTM and annual sheets |
+| `psx-standard` | The first format: `Companies`, `Qtr_Input`, `Annual`, `Prices`, with fiscal years |
+
+If the new sector's workbook matches one of these, no code changes are needed. If it has a new layout, add a reader for it in `scripts/convert/layouts.ts`; everything after that step (charts, pages, checks) stays the same.
+
+1. Create `data-src/<slug>/` (e.g. `data-src/banks/`) and put the sector workbook in it. Nothing else is needed there unless prices are worked out from market cap (then also `priceHistory` and a `share-counts.csv`, as in pharma).
+2. In `sectors.config.json`, change that sector's entry to `"status": "live"` and set `"workbook": "data-src/<slug>"` and `"template"`. Copy the pharma entry's other blocks and adjust which metrics matter:
    - `kpis`: the five header cards (ids of `aggregates`).
    - `aggregates`: sector totals. `sum`, `median` or `ratio_of_sums`, built from any column.
    - `leagueTables`, `valuationMap` (`x`, `y`, `size`), `compare` (columns for the comparison table; `rank:<metric>` adds a rank column), `companyCharts`, `headToHead`.
@@ -118,7 +132,7 @@ All data access goes through `src/lib/data.ts` (`DataSource`). Implement the sam
 | `insights_company_view` | sector, ticker |
 | `insights_compare` | sector, tickers |
 | `insights_period_change` | sector, view, period |
-| `insights_download` | sector, item, format (png, csv, xlsx) |
+| `insights_download` | sector, item, format (jpg) |
 | `insights_theme_toggle` | theme |
 
 ---
@@ -127,8 +141,9 @@ All data access goes through `src/lib/data.ts` (`DataSource`). Implement the sam
 
 ```
 data-src/<sector>/          sector workbooks (+ convert-report.md)
+data-src/pharma/            also share-counts.csv and previous/ (actual prices to Nov 2026)
 sectors.config.json         one entry per sector: status, KPIs, charts, metric overrides
-scripts/convert/            workbook → JSON converter and validation
+scripts/convert/            workbook → JSON converter and validation (layouts.ts: one reader per workbook layout)
 scripts/stress/             worst-case test workbook generator (development only)
 public/data/                generated JSON (sectors.json + one folder per sector)
 public/brand/               Insight Securities logo and favicon
@@ -146,5 +161,5 @@ research/                   brand and inspiration analysis (/taste), screenshots
 
 **Notes for go-live**
 - The disclaimer is placeholder wording, marked "Draft wording", in `src/components/ui/Panel.tsx`. Replace it with Insight's compliance text.
-- The ticker bar shows the **last close from the workbook**, not live prices (live feeds are outside this project's scope).
-- Daily price series are view-only: they can be saved as chart images but not downloaded as data.
+- The ticker bar shows the **last close worked out from the workbook's market cap**, not live prices (live feeds are outside this project's scope).
+- Charts download as **JPG only**, with the Insight logo top right and a faint Insight watermark. There are no data downloads.

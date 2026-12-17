@@ -96,6 +96,8 @@ export function linesOverTime(p: Palette, o: { unit: Unit; periods: string[]; se
       for (const pt of s.points) { const i = idx.get(pt.p); if (i !== undefined) data[i] = pt.v; }
       let last = data.length - 1;
       while (last >= 0 && data[last] === null) last--;
+      // A value with gaps on both sides has no line to sit on, so it gets a dot.
+      const lone = data.flatMap((v, i) => (v !== null && (data[i - 1] ?? null) === null && (data[i + 1] ?? null) === null ? [{ coord: [i, v] as [number, number] }] : []));
       return {
         type: 'line' as const,
         name: s.name,
@@ -117,6 +119,7 @@ export function linesOverTime(p: Palette, o: { unit: Unit; periods: string[]; se
           distance: 8,
         } : undefined,
         labelLayout: { moveOverlap: 'shiftY' as const },
+        markPoint: lone.length ? { silent: true, symbol: 'circle', symbolSize: 7, itemStyle: { color: s.color }, label: { show: false }, data: lone } : undefined,
         markLine: o.zeroLine ? { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: p.lineStrong, width: 1, type: 'solid' as const }, data: [{ yAxis: 0 }] } : undefined,
         universalTransition: true,
       };
@@ -256,12 +259,32 @@ export function valuationBubbles(p: Palette, o: {
   const sMax = Math.max(...sizes, 1);
   const radius = (s: number | null) => 10 + Math.sqrt(Math.max(0, s ?? 0) / sMax) * (o.narrow ? 30 : 44);
   const quadrant = (r: BubbleRow) => (r.y <= my ? (r.x >= mx ? 'Cheap and strong' : 'Cheap and weak') : r.x >= mx ? 'Expensive and strong' : 'Expensive and weak');
-  const corner = (text: string, left: string | number, top: string | number, align: 'left' | 'right', tint: string) => ({
-    type: 'text' as const, left, top, z: 0, silent: true,
-    style: { text, fill: tint, font: `600 11px ${p.font}`, align },
+  const corner = (text: string, side: { left: number } | { right: number }, top: string | number, tint: string) => ({
+    type: 'text' as const, ...side, top, z: 0, silent: true,
+    style: { text, fill: tint, font: `600 11px ${p.font}` },
+  });
+  // Neighbouring bubbles would print their tickers on top of each other, so each label takes the first free side.
+  const plot = o.narrow ? { w: 290, h: 320 } : { w: 480, h: 440 };
+  const pos = o.rows.map((r) => ({ x: ((Math.min(r.x, xMax) - xMin) / (xMax - xMin)) * plot.w, y: plot.h - (Math.min(r.y, yr.max) / yr.max) * plot.h, r: radius(r.size) / 2 }));
+  const taken: { x: number; y: number; w: number; h: number }[] = [];
+  const hits = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const sides = o.rows.map((r, i) => {
+    if (r.y > yr.max) return 'right' as const;
+    const { x, y, r: rad } = pos[i];
+    const w = r.ticker.length * 7.6 + 4, h = 13;
+    const boxes = {
+      top: { x: x - w / 2, y: y - rad - 4 - h, w, h },
+      bottom: { x: x - w / 2, y: y + rad + 4, w, h },
+      right: { x: x + rad + 4, y: y - h / 2, w, h },
+      left: { x: x - rad - 4 - w, y: y - h / 2, w, h },
+    };
+    const score = (b: typeof boxes.top) => taken.filter((t) => hits(b, t)).length * 10 + pos.filter((q, j) => j !== i && hits(b, { x: q.x - q.r * 0.8, y: q.y - q.r * 0.8, w: q.r * 1.6, h: q.r * 1.6 })).length * 3 + (b.x < 0 || b.x + b.w > plot.w ? 10 : 0);
+    const side = (Object.keys(boxes) as (keyof typeof boxes)[]).reduce((best, k) => (score(boxes[k]) < score(boxes[best]) ? k : best), 'top' as keyof typeof boxes);
+    taken.push(boxes[side]);
+    return side;
   });
   return {
-    grid: { left: 12, right: 24, top: 28, bottom: 28, containLabel: true },
+    grid: { left: 30, right: 24, top: 28, bottom: 28, containLabel: true },
     xAxis: {
       type: 'value', name: o.xName, nameLocation: 'middle', nameGap: 28, min: xMin, max: xMax,
       ...axisCommon(p), axisLabel: { ...axisCommon(p).axisLabel, formatter: axisFmt(o.xUnit) },
@@ -272,10 +295,10 @@ export function valuationBubbles(p: Palette, o: {
       ...axisCommon(p), axisLabel: { ...axisCommon(p).axisLabel, formatter: axisFmt(o.yUnit) },
     },
     graphic: o.narrow ? [] : [
-      corner('Expensive and weak', 70, 52, 'left', p.faint),
-      corner('Expensive and strong', '86%', 52, 'right', p.faint),
-      corner('Cheap and weak', 70, '84%', 'left', p.faint),
-      corner('Cheap and strong', '86%', '84%', 'right', p.brandInk),
+      corner('Expensive and weak', { left: 70 }, 52, p.faint),
+      corner('Expensive and strong', { right: 40 }, 52, p.faint),
+      corner('Cheap and weak', { left: 70 }, '84%', p.faint),
+      corner('Cheap and strong', { right: 40 }, '84%', p.brandInk),
     ],
     tooltip: {
       ...tooltipBase(p),
@@ -294,7 +317,7 @@ export function valuationBubbles(p: Palette, o: {
     series: [{
       type: 'scatter',
       cursor: 'pointer',
-      data: o.rows.map((r) => {
+      data: o.rows.map((r, i) => {
         const off = r.y > yr.max;
         const strong = quadrant(r) === 'Cheap and strong';
         const hl = r.ticker === o.highlight;
@@ -308,7 +331,7 @@ export function valuationBubbles(p: Palette, o: {
           label: {
             show: true,
             formatter: off ? `${r.ticker} ${fmt(r.y, o.yUnit)}, off scale` : r.ticker,
-            position: off ? ('right' as const) : ('top' as const),
+            position: sides[i],
             color: hl ? p.accentInk : strong ? p.brandInk : p.ink2,
             fontSize: 11, fontWeight: 600, fontFamily: p.font, distance: 4,
           },

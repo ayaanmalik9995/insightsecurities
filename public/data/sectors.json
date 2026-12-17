@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-11-29T20:15:37.581Z",
+ "generatedAt": "2026-12-17T13:33:17.152Z",
  "defaultSector": "pharma",
  "sectors": [
   {
@@ -11,9 +11,9 @@
    "asOf": {
     "financials": "2026-09-30",
     "financialsPeriod": "2026Q3",
-    "balanceSheet": "2026-06-30",
-    "balanceSheetPeriod": "2026Q2",
-    "prices": "2026-11-10"
+    "balanceSheet": "2026-09-30",
+    "balanceSheetPeriod": "2026Q3",
+    "prices": "2026-12-15"
    },
    "companies": 13,
    "heroImage": {

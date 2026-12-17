@@ -3,6 +3,7 @@
  * written by `npm run data`. To move to an API later, implement DataSource
  * against the API and swap `source` below; no component changes.
  */
+import { isFY } from './periods';
 import type { Cell, Company, MetricDef, PeriodType, PricePoints, Registry, SectorMeta, Status } from './types';
 
 export interface DataSource {
@@ -85,7 +86,7 @@ export class SectorBundle {
   periodsFor(company: string, type: PeriodType): string[] {
     const byP = this.idx.get(company);
     if (!byP) return [];
-    return [...byP.keys()].filter((p) => (type === 'FY' ? p.startsWith('FY') : !p.startsWith('FY'))).sort(comparePeriods);
+    return [...byP.keys()].filter((p) => isFY(p) === (type === 'FY')).sort(comparePeriods);
   }
 
   /** Time series for one company and metric, oldest first. */
@@ -122,6 +123,12 @@ export class SectorBundle {
     return null;
   }
 
+  /** The annual or quarterly twin of a metric: "roe_ttm" ↔ "roe", "net_margin" ↔ "net_margin". */
+  onBasis(id: string, basis: PeriodType): string {
+    const twin = basis === 'FY' ? id.replace(/_ttm$/, '') : `${id}_ttm`;
+    return !this.metric(id).basis.includes(basis) && this.has(twin) ? twin : id;
+  }
+
   aggregate(id: string) {
     return this.meta.aggregates[id] ?? null;
   }
@@ -130,8 +137,8 @@ export class SectorBundle {
 const toPS = (c: Cell) => ({ v: c.s === 'ok' ? c.v : null, s: c.s });
 
 export function comparePeriods(a: string, b: string) {
-  const ka = a.startsWith('FY') ? Number(a.slice(2)) * 4 + 3.5 : Number(a.slice(0, 4)) * 4 + Number(a.slice(5)) - 1;
-  const kb = b.startsWith('FY') ? Number(b.slice(2)) * 4 + 3.5 : Number(b.slice(0, 4)) * 4 + Number(b.slice(5)) - 1;
+  const ka = isFY(a) ? Number(a.slice(2)) * 4 + 3.5 : Number(a.slice(0, 4)) * 4 + Number(a.slice(5)) - 1;
+  const kb = isFY(b) ? Number(b.slice(2)) * 4 + 3.5 : Number(b.slice(0, 4)) * 4 + Number(b.slice(5)) - 1;
   return ka - kb;
 }
 

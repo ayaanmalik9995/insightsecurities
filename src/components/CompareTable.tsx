@@ -64,7 +64,7 @@ export function compareRows(b: SectorBundle, specs: CompareSpec[], period: strin
 /**
  * Heat colour by position within the column: the best value gets the strongest
  * green tint, the worst the strongest red. Valuation: lower = better (cheaper);
- * debt to equity: lower = better; everything else: higher = better.
+ * everything else: higher = better.
  */
 function heat(values: number[], v: number, direction: Direction, positiveOnly: boolean): CSSProperties | undefined {
   if (direction === 'neutral') return undefined;
@@ -83,24 +83,21 @@ function heat(values: number[], v: number, direction: Direction, positiveOnly: b
 }
 
 export function compareColumns(b: SectorBundle, specs: CompareSpec[], rows: CompareRow[], period: string, onPick?: (t: string) => void): Column<CompareRow>[] {
-  const annual = period.startsWith('FY');
   const cols: Column<CompareRow>[] = [
     {
-      key: 'company', header: 'Company', exportHeader: 'Company', align: 'left', sticky: true, minWidth: 92,
+      key: 'company', header: 'Company', align: 'left', sticky: true, minWidth: 92,
       render: (r) => (
         <button type="button" onClick={(e) => { e.stopPropagation(); onPick?.(r.ticker); }} className="text-left font-semibold text-ink underline-offset-2 hover:text-brand-ink hover:underline" title={r.name}>
           {r.ticker}
         </button>
       ),
-      exportValue: (r) => `${r.ticker} · ${r.name}`,
       sortValue: (r) => r.ticker,
     },
   ];
-  if (annual) {
+  if (period.startsWith('FY')) {
     cols.push({
       key: 'fyend', header: 'FY end', align: 'left',
       render: (r) => <span className="text-muted">{b.companyByTicker.get(r.ticker)?.annualStatus[period] && b.companyByTicker.get(r.ticker)!.annualStatus[period] !== 'Complete' ? 'in progress' : fyEndLabel(period, r.fyEndMonth)}</span>,
-      exportValue: (r) => fyEndLabel(period, r.fyEndMonth),
       sortValue: (r) => r.fyEndMonth,
     });
   }
@@ -109,7 +106,6 @@ export function compareColumns(b: SectorBundle, specs: CompareSpec[], rows: Comp
       cols.push({
         key: s.id, header: s.label, sub: '1 = cheapest', align: 'center',
         render: (r) => (r.ranks[s.id] === null ? <span className="text-faint">—</span> : <span className="num font-semibold text-ink-2">{r.ranks[s.id]}</span>),
-        exportValue: (r) => r.ranks[s.id],
         sortValue: (r) => (r.ranks[s.id] === null ? null : -r.ranks[s.id]!),
       });
       continue;
@@ -119,7 +115,6 @@ export function compareColumns(b: SectorBundle, specs: CompareSpec[], rows: Comp
     cols.push({
       key: s.id,
       header: s.label.replace(' (TTM)', ''),
-      exportHeader: s.label,
       sub: `${UNIT_LABEL[s.unit] || ''}${s.label.includes('TTM') ? ' · TTM' : ''}`.replace(/^ · /, ''),
       render: (r) => {
         const c = r.cells[s.id];
@@ -127,11 +122,6 @@ export function compareColumns(b: SectorBundle, specs: CompareSpec[], rows: Comp
       },
       title: (r) => (r.cells[s.id].s === 'ok' ? undefined : STATUS_HELP[r.cells[s.id].s]),
       cellStyle: (r) => (r.cells[s.id].s === 'ok' ? heat(nums, r.cells[s.id].v!, s.direction, positiveOnly) : undefined),
-      exportValue: (r) => {
-        const c = r.cells[s.id];
-        if (c.s !== 'ok') return STATUS_TEXT[c.s] === '—' ? '' : STATUS_TEXT[c.s];
-        return s.unit === 'pct' ? +(c.v! * 100).toFixed(2) : +c.v!.toFixed(2);
-      },
       sortValue: (r) => (r.cells[s.id].s === 'ok' ? r.cells[s.id].v : null),
     });
   }

@@ -1,6 +1,6 @@
 import { Command } from 'cmdk';
 import { useNavigate } from 'react-router';
-import { ArrowRight, GitCompareArrows, Search } from 'lucide-react';
+import { ArrowRight, Building2, GitCompareArrows, Search } from 'lucide-react';
 import { useSector } from '../../lib/sector-context';
 import { fmt, fmtChange } from '../../lib/format';
 import { Delta } from '../ui/controls';
@@ -53,6 +53,9 @@ export function CompanySearch({ open, onOpenChange }: { open: boolean; onOpenCha
           })}
         </Command.Group>
         <Command.Group heading="Go to" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-faint">
+          <Command.Item value="all companies list" onSelect={() => go(`/${slug}/companies`)} className="flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] text-ink-2 data-[selected=true]:bg-surface-3">
+            <Building2 aria-hidden className="size-4 text-muted" /> All {bundle.companies.length} companies in one table
+          </Command.Item>
           <Command.Item value="compare head to head" onSelect={() => go(`/${slug}/compare`)} className="flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] text-ink-2 data-[selected=true]:bg-surface-3">
             <GitCompareArrows aria-hidden className="size-4 text-muted" /> Compare companies head-to-head
           </Command.Item>

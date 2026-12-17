@@ -25,7 +25,10 @@ export function SiteFooter({ registry }: { registry: Registry }) {
             {listed.map((s) => (
               <li key={s.slug}>
                 {s.status === 'live' ? (
-                  <Link to={`/${s.slug}`} className="transition-colors hover:text-white">{s.name}</Link>
+                  <>
+                    <Link to={`/${s.slug}`} className="transition-colors hover:text-white">{s.name}</Link>
+                    <Link to={`/${s.slug}/companies`} className="mt-2.5 block transition-colors hover:text-white">{s.shortName} companies{s.companies ? ` (${s.companies})` : ''}</Link>
+                  </>
                 ) : (
                   <span className="text-white/50">{s.name} <span className="text-[11px]">(coming soon)</span></span>
                 )}

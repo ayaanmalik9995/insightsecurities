@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router';
-import { useSector } from '../lib/sector-context';
+import { useSector, valuationBasis } from '../lib/sector-context';
 import { fmt, fmtChange, fmtDate, STATUS_HELP, STATUS_TEXT, UNIT_LABEL } from '../lib/format';
 import { fyMonthName, periodLabel } from '../lib/periods';
 import { tone } from '../components/charts/style';
@@ -50,16 +50,15 @@ export default function Companies() {
   const biggest = [...rows].sort((a, b) => (b.cells.market_cap?.v ?? 0) - (a.cells.market_cap?.v ?? 0))[0];
 
   const cols: Column<Row>[] = [
-    { key: 'c', header: 'Company', align: 'left', sticky: true, minWidth: 220, render: (r) => <CompanyCell ticker={r.ticker} name={r.name} />, exportValue: (r) => `${r.ticker} · ${r.name}`, sortValue: (r) => r.ticker },
-    { key: 'fy', header: 'FY end', align: 'left', render: (r) => <span className="text-muted">{fyMonthName(r.fy).slice(0, 3)}</span>, exportValue: (r) => fyMonthName(r.fy), sortValue: (r) => r.fy },
-    { key: 'px', header: 'Last close', sub: 'Rs', render: (r) => fmt(r.last, 'rs', { currency: false }), exportValue: (r) => r.last, sortValue: (r) => r.last },
-    { key: 'd', header: 'Day', sub: '%', render: (r) => <Delta text={fmtChange(r.day, 'pct')} tone={tone(r.day)} size="xs" />, exportValue: (r) => (r.day === null ? null : +(r.day * 100).toFixed(2)), sortValue: (r) => r.day },
+    { key: 'c', header: 'Company', align: 'left', sticky: true, minWidth: 220, render: (r) => <CompanyCell ticker={r.ticker} name={r.name} />, sortValue: (r) => r.ticker },
+    { key: 'fy', header: 'FY end', align: 'left', render: (r) => <span className="text-muted">{fyMonthName(r.fy).slice(0, 3)}</span>, sortValue: (r) => r.fy },
+    { key: 'px', header: 'Last close', sub: 'Rs', render: (r) => fmt(r.last, 'rs', { currency: false }), sortValue: (r) => r.last },
+    { key: 'd', header: 'Day', sub: '%', render: (r) => <Delta text={fmtChange(r.day, 'pct')} tone={tone(r.day)} size="xs" />, sortValue: (r) => r.day },
     ...ids.map((id): Column<Row> => {
       const def = bundle.metric(id);
       return {
         key: id,
         header: def.label.replace(' (TTM)', ''),
-        exportHeader: def.label,
         sub: `${UNIT_LABEL[def.unit]}${def.label.includes('TTM') ? ' · TTM' : ''}`,
         render: (r) => {
           const c = r.cells[id];
@@ -67,11 +66,10 @@ export default function Companies() {
           return <span className={c.v! < 0 && def.direction !== 'neutral' ? 'text-neg' : ''}>{fmt(c.v, def.unit, { compact: def.unit === 'pkr_mn' })}</span>;
         },
         title: (r) => (r.cells[id].s !== 'ok' ? STATUS_HELP[r.cells[id].s] : r.cells[id].p ? periodLabel(r.cells[id].p!) : undefined),
-        exportValue: (r) => { const c = r.cells[id]; return c.s === 'ok' ? (def.unit === 'pct' ? +(c.v! * 100).toFixed(2) : +c.v!.toFixed(2)) : null; },
         sortValue: (r) => (r.cells[id].s === 'ok' ? r.cells[id].v : null),
       };
     }),
-    { key: 'q', header: 'Results to', align: 'left', render: (r) => <span className="text-muted">{r.latest ? periodLabel(r.latest) : '—'}</span>, exportValue: (r) => (r.latest ? periodLabel(r.latest) : ''), sortValue: (r) => r.latest },
+    { key: 'q', header: 'Results to', align: 'left', render: (r) => <span className="text-muted">{r.latest ? periodLabel(r.latest) : '—'}</span>, sortValue: (r) => r.latest },
   ];
 
   return (
@@ -79,7 +77,7 @@ export default function Companies() {
       <PageIntro
         title="Companies"
         lead={mcPt?.v ? <>{bundle.companies.length} listed companies worth <b className="num font-semibold text-ink">{fmt(mcPt.v, 'pkr_mn', { compact: true, currency: true })}</b> together; {biggest?.ticker} is the largest at {fmt(biggest?.cells.market_cap?.v ?? null, 'pkr_mn', { compact: true, currency: true })}.</> : undefined}
-        meta={<><span>Market cap uses the average price of the latest quarter</span><span>Prices to {fmtDate(m.asOf.prices)}</span></>}
+        meta={<><span>Multiples use the {valuationBasis(m, m.asOf.financialsPeriod)}</span><span>Prices to {fmtDate(m.asOf.prices)}</span></>}
       />
       <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
         <div className="mt-8">
@@ -92,7 +90,7 @@ export default function Companies() {
             downloadName={`${slug}_companies`}
             tableFirst={!narrow}
             chartLabel="List"
-            allowPng={false}
+            allowImage={false}
             chart={() => <CompanyCards rows={[...rows].sort((a, b) => (b.cells.market_cap?.v ?? -1) - (a.cells.market_cap?.v ?? -1))} ids={ids} onPick={(t) => nav(`/${slug}/company/${t}`)} />}
             table={{ rows, rowKey: (r) => r.ticker, columns: cols, initialSort: { key: 'market_cap', dir: 'desc' }, onRowClick: (r) => nav(`/${slug}/company/${r.ticker}`) }}
             notes="Where a company has not yet filed its latest balance sheet, balance-sheet ratios fall back to the previous quarter (shown on hover)."

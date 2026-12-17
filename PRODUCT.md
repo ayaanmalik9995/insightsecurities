@@ -32,7 +32,7 @@ Built directly on Insight Securities' own research model (the same workbook the 
 ## Capabilities and Constraints
 
 - Sector overview, valuation map, comparison heatmap, league tables, company deep-dive, 2-4 company head-to-head, methodology, cross-sector overview.
-- Hover details: exact value, period, change, source date. Tables under charts; chart PNG and table CSV/XLSX downloads; price series view-only.
+- Hover details: exact value, period, change, source date. Tables under charts; chart downloads as branded JPG only (logo and watermark), no data downloads.
 - No live price feed (out of contract scope): the ticker shows last close from the workbook.
 - Compliance disclaimer on every section; final wording to come from Insight Securities (placeholder until then).
 - No viewer accounts or logins.
@@ -45,7 +45,7 @@ Built directly on Insight Securities' own research model (the same workbook the 
 
 ## Evidence on Hand
 
-- data-src/pharma/PSX_Pharma_Model.xlsx (demo data in the production format).
+- data-src/pharma/PSX_Pharma_Model_v2.xlsx (pharma workbook; each sector may have its own layout).
 - Methodology text from the workbook's Start sheet.
 - No filing dates, titles or links exist yet; an optional Filings sheet may be added later. Do not fabricate filings, prices or claims.
 

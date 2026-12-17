@@ -44,10 +44,10 @@ export default function Sectors() {
             rows: bundles,
             rowKey: (b) => b.meta.slug,
             columns: [
-              { key: 's', header: 'Sector', align: 'left', sticky: true, render: (b) => <Link to={`/${b.meta.slug}`} className="font-semibold text-ink hover:text-brand-ink">{b.meta.name}</Link>, exportValue: (b) => b.meta.name, sortValue: (b) => b.meta.name },
-              { key: 'n', header: 'Companies', render: (b) => b.companies.length, exportValue: (b) => b.companies.length, sortValue: (b) => b.companies.length },
+              { key: 's', header: 'Sector', align: 'left', sticky: true, render: (b) => <Link to={`/${b.meta.slug}`} className="font-semibold text-ink hover:text-brand-ink">{b.meta.name}</Link>, sortValue: (b) => b.meta.name },
+              { key: 'n', header: 'Companies', render: (b) => b.companies.length, sortValue: (b) => b.companies.length },
               ...b0cols(bundles[0]),
-              { key: 'asof', header: 'Results to', align: 'left', render: (b) => fmtDate(b.meta.asOf.financials), exportValue: (b) => b.meta.asOf.financials },
+              { key: 'asof', header: 'Results to', align: 'left', render: (b) => fmtDate(b.meta.asOf.financials) },
             ],
           }}
         />
@@ -70,7 +70,6 @@ function b0cols(first: SectorBundle | undefined) {
       key: id,
       header: a.label,
       render: (b: SectorBundle) => fmt(aggLatest(b, id)?.v ?? null, a.unit, { compact: true, currency: a.unit === 'pkr_mn' }),
-      exportValue: (b: SectorBundle) => { const v = aggLatest(b, id)?.v ?? null; return v === null ? null : a.unit === 'pct' ? +(v * 100).toFixed(2) : +v.toFixed(2); },
       sortValue: (b: SectorBundle) => aggLatest(b, id)?.v ?? null,
     };
   });

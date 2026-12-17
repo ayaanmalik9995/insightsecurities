@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { CompanyCell } from '../components/ui/DataTable';
-import { useSector } from '../lib/sector-context';
+import { useSector, valuationBasis } from '../lib/sector-context';
 import { useTheme } from '../lib/theme';
 import { fmt, fmtDate } from '../lib/format';
 import { periodLabel } from '../lib/periods';
@@ -12,12 +12,10 @@ import { valuationBubbles, type BubbleRow } from '../components/charts/builders'
 import { Segmented, Select } from '../components/ui/controls';
 import { Disclaimer, PageIntro, Panel, SectionHeading } from '../components/ui/Panel';
 import { RankedList, compareColumns, compareMedians, compareRows, compareSpecs } from '../components/CompareTable';
-import { useNarrow } from '../lib/useNarrow';
 
 export default function Valuation() {
   const { bundle, slug } = useSector();
   const { palette } = useTheme();
-  const narrow = useNarrow();
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const vm = bundle.meta.config.valuationMap;
@@ -82,7 +80,7 @@ export default function Valuation() {
       <PageIntro
         title="Valuation"
         lead={map && map.plotted.length ? <>Median {map.yDef.label.replace(' (TTM)', '')} of <b className="num font-semibold text-ink">{fmt(map.my, map.yDef.unit)}</b> against a median {map.xDef.label.replace(' (TTM)', '')} of <b className="num font-semibold text-ink">{fmt(map.mx, map.xDef.unit)}</b> in {periodLabel(mapPeriod)}. Below the dashed line is cheaper than the sector; to the right is more profitable.</> : undefined}
-        meta={<><span>Prices are average closing prices for each period</span><span>Prices to {fmtDate(m.asOf.prices)}</span></>}
+        meta={<><span>Multiples use the {valuationBasis(m, mapPeriod)}</span><span>Prices to {fmtDate(m.asOf.prices)}</span></>}
       />
       <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
         <div className="mt-8">
@@ -95,7 +93,7 @@ export default function Valuation() {
               usesPrices
               downloadName={`${slug}_valuation_map_${mapPeriod}`}
               controls={<Select label="Quarter" hideLabel value={mapPeriod} onChange={(v) => { setParam('q', v); track('insights_period_change', { sector: slug, view: 'valuation_map', period: v }); }} options={qOptions} />}
-              chart={(ref) => (
+              chart={(ref, narrow) => (
                 <EChart
                   ref={ref}
                   option={valuationBubbles(palette, {
@@ -114,11 +112,11 @@ export default function Valuation() {
                 onRowClick: (r) => nav(`/${slug}/company/${r.ticker}`),
                 initialSort: { key: 'y', dir: 'asc' },
                 columns: [
-                  { key: 't', header: 'Company', align: 'left', sticky: true, render: (r) => <CompanyCell ticker={r.ticker} name={r.name} />, exportValue: (r) => `${r.ticker} · ${r.name}`, sortValue: (r) => r.ticker },
-                  { key: 'y', header: map.yDef.label, sub: 'x', render: (r) => fmt(r.y, map.yDef.unit), exportValue: (r) => +r.y.toFixed(2), sortValue: (r) => r.y },
-                  { key: 'x', header: map.xDef.label, sub: '%', render: (r) => fmt(r.x, map.xDef.unit), exportValue: (r) => +(r.x * 100).toFixed(2), sortValue: (r) => r.x },
-                  { key: 's', header: map.sDef.label, sub: 'PKR mn', render: (r) => fmt(r.size, map.sDef.unit), exportValue: (r) => (r.size === null ? null : Math.round(r.size)), sortValue: (r) => r.size },
-                  { key: 'q', header: 'Quadrant', align: 'left', render: (r) => (r.y <= map.my ? (r.x >= map.mx ? <span className="font-semibold text-brand-ink">Cheap and strong</span> : 'Cheap and weak') : r.x >= map.mx ? 'Expensive and strong' : 'Expensive and weak'), exportValue: (r) => (r.y <= map.my ? (r.x >= map.mx ? 'Cheap and strong' : 'Cheap and weak') : r.x >= map.mx ? 'Expensive and strong' : 'Expensive and weak') },
+                  { key: 't', header: 'Company', align: 'left', sticky: true, render: (r) => <CompanyCell ticker={r.ticker} name={r.name} />, sortValue: (r) => r.ticker },
+                  { key: 'y', header: map.yDef.label, sub: 'x', render: (r) => fmt(r.y, map.yDef.unit), sortValue: (r) => r.y },
+                  { key: 'x', header: map.xDef.label, sub: '%', render: (r) => fmt(r.x, map.xDef.unit), sortValue: (r) => r.x },
+                  { key: 's', header: map.sDef.label, sub: 'PKR mn', render: (r) => fmt(r.size, map.sDef.unit), sortValue: (r) => r.size },
+                  { key: 'q', header: 'Quadrant', align: 'left', render: (r) => (r.y <= map.my ? (r.x >= map.mx ? <span className="font-semibold text-brand-ink">Cheap and strong</span> : 'Cheap and weak') : r.x >= map.mx ? 'Expensive and strong' : 'Expensive and weak') },
                 ],
               }}
               notes={
@@ -134,17 +132,17 @@ export default function Valuation() {
         <SectionHeading
           id="compare-table"
           title="All companies side by side"
-          lead="The research team's comparison sheet. Colours compare companies within each column: for valuation and debt, green is cheaper or lower; for everything else, green is stronger. Rank 1 is the cheapest."
+          lead="The research team's comparison sheet. Colours compare companies within each column: for valuation, green is cheaper; for everything else, green is stronger. Rank 1 is the cheapest."
           action={
             <div className="flex flex-wrap items-center gap-2">
               <Segmented
                 label="Basis"
                 value={mode}
                 onChange={(v) => { const n = new URLSearchParams(params); n.set('basis', v); setParams(n, { replace: true }); track('insights_period_change', { sector: slug, view: 'compare_table', period: v }); }}
-                options={[{ value: 'quarterly', label: 'Quarter (TTM)' }, { value: 'annual', label: 'Fiscal year' }]}
+                options={[{ value: 'quarterly', label: 'Quarter (TTM)' }, { value: 'annual', label: m.yearType === 'calendar' ? 'Calendar year' : 'Fiscal year' }]}
               />
               {mode === 'annual' ? (
-                <Select label="Fiscal year" hideLabel value={tablePeriod} onChange={(v) => setParam('fy', v)} options={[...m.fiscalYears].reverse().map((f) => ({ value: f, label: `${f}${f === fyDefault ? ' (latest complete)' : ''}` }))} />
+                <Select label="Year" hideLabel value={tablePeriod} onChange={(v) => setParam('fy', v)} options={[...m.fiscalYears].reverse().map((f) => ({ value: f, label: `${periodLabel(f)}${f === fyDefault ? ' (latest complete)' : ''}` }))} />
               ) : (
                 <Select label="Quarter" hideLabel value={tablePeriod} onChange={(v) => setParam('cq', v)} options={[...m.quarters].reverse().slice(0, 24).map((q) => ({ value: q, label: `${periodLabel(q)}${q === qDefault ? ' (latest complete)' : ''}` }))} />
               )}
@@ -155,12 +153,12 @@ export default function Valuation() {
           id="compare"
           title={tableTitle}
           titleText={tableTitle}
-          subtitle={mode === 'annual' ? `${tablePeriod}: each company's own fiscal year (June or December) · P/E, P/S, P/B on the average price for the year` : `${periodLabel(tablePeriod)} · P/E, P/S, ROE and ROA on trailing 12 months; margins and growth for the quarter`}
+          subtitle={mode === 'annual' ? `${periodLabel(tablePeriod)}: ${m.yearType === 'calendar' ? 'January to December for every company' : "each company's own fiscal year (June or December)"} · P/E, P/S, P/B on the ${valuationBasis(m, tablePeriod)}` : `${periodLabel(tablePeriod)} · P/E, P/S and ROE on trailing 12 months; margins and growth for the quarter · ${valuationBasis(m, tablePeriod)}`}
           usesPrices
           downloadName={`${slug}_comparison_${tablePeriod}`}
           tableFirst
           chartLabel="Ranked"
-          allowPng={false}
+          allowImage={false}
           chart={() => <RankedList key={tablePeriod + mode} specs={specs} rows={rows} initial={valueSpec?.id} onPick={(t) => nav(`/${slug}/company/${t}`)} />}
           table={{
             rows,

@@ -4,8 +4,6 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 export interface Column<R> {
   key: string;
   header: ReactNode;
-  /** Plain header text for exports. */
-  exportHeader?: string;
   /** Unit line under the header ("PKR mn", "%"). */
   sub?: string;
   align?: 'left' | 'right' | 'center';
@@ -13,7 +11,6 @@ export interface Column<R> {
   minWidth?: number;
   render: (row: R) => ReactNode;
   sortValue?: (row: R) => number | string | null;
-  exportValue?: (row: R) => string | number | null;
   cellClass?: (row: R) => string;
   cellStyle?: (row: R) => CSSProperties | undefined;
   title?: (row: R) => string | undefined;
@@ -129,13 +126,6 @@ export function DataTable<R>({ columns, rows, rowKey, caption, initialSort, foot
       </table>
     </div>
   );
-}
-
-export function tableExport<R>(columns: Column<R>[], rows: R[]) {
-  return {
-    columns: columns.map((c) => `${c.exportHeader ?? (typeof c.header === 'string' ? c.header : c.key)}${c.sub ? ` (${c.sub})` : ''}`),
-    rows: rows.map((r) => columns.map((c) => (c.exportValue ? c.exportValue(r) : null))),
-  };
 }
 
 /**

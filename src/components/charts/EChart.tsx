@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { createContext, forwardRef, useContext, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { ECharts } from 'echarts/core';
 import type { EChartsOption } from './echarts';
 import { useTheme } from '../../lib/theme';
@@ -10,6 +10,9 @@ export interface EChartHandle {
 // The chart engine (~230 KB) loads on demand, after the page text has painted.
 let engine: Promise<typeof import('./echarts')> | null = null;
 export const loadChartEngine = () => (engine ??= import('./echarts'));
+
+/** True around a chart that is drawn only to be saved as a picture: no waiting, no animation. */
+export const StillChart = createContext(false);
 
 interface Props {
   option: EChartsOption;
@@ -29,7 +32,8 @@ interface Props {
 export const EChart = forwardRef<EChartHandle, Props>(function EChart({ option, height, ariaLabel, onEvents, className, replace = true }, ref) {
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<ECharts | null>(null);
-  const [seen, setSeen] = useState(false);
+  const still = useContext(StillChart);
+  const [seen, setSeen] = useState(still);
   const [ready, setReady] = useState(false);
   const { reducedMotion, palette } = useTheme();
 
@@ -37,7 +41,7 @@ export const EChart = forwardRef<EChartHandle, Props>(function EChart({ option, 
 
   // Wait until visible before the first draw so the entrance animation is actually seen.
   useEffect(() => {
-    if (!el.current) return;
+    if (!el.current || still) return;
     if (typeof IntersectionObserver === 'undefined') { setSeen(true); return; }
     const io = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting)) { setSeen(true); io.disconnect(); }
@@ -49,7 +53,7 @@ export const EChart = forwardRef<EChartHandle, Props>(function EChart({ option, 
     const onPrint = () => setSeen(true);
     window.addEventListener('beforeprint', onPrint);
     return () => { io.disconnect(); window.clearTimeout(idle); window.removeEventListener('beforeprint', onPrint); };
-  }, []);
+  }, [still]);
 
   useEffect(() => {
     if (!seen || !el.current) return;
@@ -71,7 +75,7 @@ export const EChart = forwardRef<EChartHandle, Props>(function EChart({ option, 
     if (!c) return;
     const first = !c.getOption();
     const base: EChartsOption = {
-      animation: !reducedMotion,
+      animation: !reducedMotion && !still,
       animationDuration: first ? 520 : 0,
       animationEasing: 'cubicOut',
       animationDurationUpdate: reducedMotion ? 0 : 260,
@@ -83,7 +87,7 @@ export const EChart = forwardRef<EChartHandle, Props>(function EChart({ option, 
     // New data (a filter or range change) clears any pinned pop-up first.
     c.dispatchAction({ type: 'hideTip' });
     c.setOption(base, { notMerge: replace, lazyUpdate: false });
-  }, [option, ready, reducedMotion, palette, ariaLabel, replace]);
+  }, [option, ready, reducedMotion, still, palette, ariaLabel, replace]);
 
   /*
    * Phones have no hover, so a tap "pins" a chart's pop-up. Close it the way people expect:

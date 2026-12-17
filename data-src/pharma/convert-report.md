@@ -1,28 +1,29 @@
 # Conversion report: Pharmaceuticals
 
-- Workbook: `PSX_Pharma_Model.xlsx` (sha256 83831c3ae487…)
-- Converted: 2026-11-29T20:15:32.440Z
-- Companies: 13 · quarterly rows: 481 · annual rows: 125 · price rows: 31351
-- Facts written: 19859 · metrics: 41
-- Financials as of 2026-09-30 (2026Q3); balance sheets as of 2026-06-30 (2026Q2); prices to 2026-11-10
-- Recalculation checks: 1805 run, 0 differences
+- Workbook: `PSX_Pharma_Model_v2.xlsx` (sha256 2ed794f1fadb…)
+- Converted: 2026-12-17T13:33:15.083Z
+- Companies: 13 · quarterly rows: 521 · annual rows: 143 · price rows: 31680
+- Facts written: 13588 · metrics: 28
+- Financials as of 2026-09-30 (2026Q3); balance sheets as of 2026-09-30 (2026Q3); prices to 2026-12-15
+- Recalculation checks: 1915 run, 0 differences
 
 ## Coverage by company
 | Ticker | FY end | Quarters | First | Last | Last balance sheet | Prices to |
 |---|---|---|---|---|---|---|
-| ABOT | December | 43 | 2016Q1 | 2026Q3 | 2026Q2 | 2026-11-06 |
-| AGP | December | 23 | 2021Q1 | 2026Q3 | 2026Q2 | 2026-11-10 |
-| BFBIO | June | 13 | 2023Q3 | 2026Q3 | 2026Q2 | 2026-11-10 |
-| CPHL | June | 25 | 2020Q3 | 2026Q3 | 2026Q2 | 2026-11-10 |
-| FEROZ | June | 43 | 2016Q1 | 2026Q3 | 2026Q2 | 2026-11-10 |
-| GLAXO | December | 43 | 2016Q1 | 2026Q3 | 2026Q2 | 2026-11-06 |
-| HALEON | December | 39 | 2017Q1 | 2026Q3 | 2026Q2 | 2026-11-10 |
-| HINOON | December | 43 | 2016Q1 | 2026Q3 | 2026Q2 | 2026-11-06 |
-| HPL | December | 43 | 2016Q1 | 2026Q3 | 2026Q3 | 2026-11-06 |
-| IBLHL | June | 43 | 2016Q1 | 2026Q3 | 2026Q2 | 2026-11-10 |
-| MACTER | June | 37 | 2017Q3 | 2026Q3 | 2026Q3 | 2026-11-10 |
-| OTSU | June | 43 | 2016Q1 | 2026Q3 | 2026Q2 | 2026-11-10 |
-| SEARL | June | 43 | 2016Q1 | 2026Q3 | 2026Q3 | 2026-11-10 |
+| ABOT | December | 47 | 2015Q1 | 2026Q3 | 2026Q3 | 2026-12-15 |
+| AGP | December | 23 | 2021Q1 | 2026Q3 | 2026Q3 | 2026-12-15 |
+| BFBIO | June | 13 | 2023Q3 | 2026Q3 | 2026Q3 | 2026-12-15 |
+| CPHL | June | 25 | 2020Q3 | 2026Q3 | 2026Q3 | 2026-12-15 |
+| FEROZ | June | 47 | 2015Q1 | 2026Q3 | 2026Q3 | 2026-12-15 |
+| GLAXO | December | 47 | 2015Q1 | 2026Q3 | 2026Q3 | 2026-12-15 |
+| HALEON | December | 39 | 2017Q1 | 2026Q3 | 2026Q3 | 2026-12-15 |
+| HINOON | December | 43 | 2016Q1 | 2026Q3 | 2026Q3 | 2026-12-15 |
+| HPL | December | 47 | 2015Q1 | 2026Q3 | 2026Q3 | 2026-12-15 |
+| IBLHL | June | 47 | 2015Q1 | 2026Q3 | 2026Q3 | 2026-12-15 |
+| MACTER | June | 29 | 2019Q3 | 2026Q3 | 2026Q3 | 2026-12-15 |
+| OTSU | June | 47 | 2015Q1 | 2026Q3 | 2026Q3 | 2026-12-15 |
+| SEARL | June | 47 | 2015Q1 | 2026Q3 | 2026Q3 | 2026-12-15 |
 
-## Warnings (0)
-- None
+## Warnings (2)
+- AGP: 12 quarter(s) have no net sales (2018Q1 to 2020Q4); they are left out of sales and profit charts.
+- MACTER: 8 quarter(s) have no net sales (2017Q3 to 2019Q2); they are left out of sales and profit charts.

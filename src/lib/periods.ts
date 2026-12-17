@@ -1,9 +1,12 @@
-/** Period keys: quarters are "2026Q3" (calendar quarter end), years are "FY2025" (company's own fiscal year). */
+/** Period keys: quarters are "2026Q3" (calendar quarter end), years are "FY2025" (company's own fiscal year) or "CY2025" (January to December). */
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-export const isFY = (p: string) => p.startsWith('FY');
+/** A year of either kind, as opposed to a quarter. */
+export const isFY = (p: string) => /^[FC]Y/.test(p);
+/** "FY2025" for a fiscal year, plain "2025" for a calendar year. */
+const yearLabel = (p: string) => (p.startsWith('CY') ? p.slice(2) : p);
 export const qYear = (p: string) => Number(p.slice(0, 4));
 export const qNum = (p: string) => Number(p.slice(5));
 export const qIndex = (p: string) => qYear(p) * 4 + qNum(p) - 1;
@@ -13,25 +16,25 @@ export const qEndMonth = (p: string) => qNum(p) * 3; // 3, 6, 9, 12
 
 /** "Q3 2026" */
 export function periodLabel(p: string): string {
-  if (isFY(p)) return p;
+  if (isFY(p)) return yearLabel(p);
   return `Q${qNum(p)} ${qYear(p)}`;
 }
 
-/** Compact axis label: "Sep 26" for quarters, "FY25" for years. */
+/** Compact axis label: "Sep 26" for quarters, "FY25" or "2025" for years. */
 export function periodAxis(p: string): string {
-  if (isFY(p)) return `FY${p.slice(4)}`;
+  if (isFY(p)) return p.startsWith('CY') ? p.slice(2) : `FY${p.slice(4)}`;
   return `${MONTHS[qEndMonth(p) - 1]} ${String(qYear(p)).slice(2)}`;
 }
 
 /** "Sep 2026" */
 export function periodMonth(p: string): string {
-  if (isFY(p)) return p;
+  if (isFY(p)) return yearLabel(p);
   return `${MONTHS[qEndMonth(p) - 1]} ${qYear(p)}`;
 }
 
 /** "Jul–Sep 2026" */
 export function periodSpan(p: string): string {
-  if (isFY(p)) return p;
+  if (isFY(p)) return yearLabel(p);
   const m = qEndMonth(p);
   return `${MONTHS[m - 3]}–${MONTHS[m - 1]} ${qYear(p)}`;
 }

@@ -11,7 +11,6 @@ import { SectionMenuButton } from './SectionSheet';
 const TABS = [
   { to: '', label: 'Overview', end: true },
   { to: 'valuation', label: 'Valuation' },
-  { to: 'companies', label: 'Companies' },
   { to: 'compare', label: 'Compare' },
   { to: 'methodology', label: 'Methodology' },
 ];
@@ -142,7 +141,7 @@ export function SectorNav() {
                 to={`/${slug}${t.to ? `/${t.to}` : ''}`}
                 end={t.end}
                 className={({ isActive }) =>
-                  `relative flex shrink-0 items-center px-3 text-[13.5px] font-medium transition-colors ${isActive || (t.to === 'companies' && loc.pathname.includes('/company/')) ? 'text-ink' : 'text-muted hover:text-ink'}`
+                  `relative flex shrink-0 items-center px-3 text-[13.5px] font-medium transition-colors ${isActive ? 'text-ink' : 'text-muted hover:text-ink'}`
                 }
               >
                 {t.label}

@@ -3,17 +3,24 @@ import { CompanyCell } from '../components/ui/DataTable';
 import { useSector } from '../lib/sector-context';
 import { fmtDate } from '../lib/format';
 import { fyMonthName, periodLabel } from '../lib/periods';
+import type { Company } from '../lib/types';
 import { Disclaimer, PageIntro, Panel, SectionHeading } from '../components/ui/Panel';
 
-const DASHBOARD_RULES: { term: string; text: string }[] = [
+const RULES: { term: string; text: string }[] = [
   { term: 'Calendar quarters', text: 'Every company is placed in the calendar quarter its results cover (Mar, Jun, Sep, Dec), whatever its own fiscal year. Tooltips and tables also show the company’s own fiscal label, e.g. 1QFY27 for a June year-end company’s September quarter.' },
   { term: 'Sector totals', text: 'Sector revenue and profit are the sum of every company that reported for that quarter. Twelve-month (TTM) totals add each company’s last four quarters. When a company joins the data later (e.g. a new listing), totals step up; year-on-year changes therefore compare only companies present in both periods.' },
   { term: 'Sector margins and ROE', text: 'Calculated from sums, not averages of ratios: sector net margin = total TTM profit ÷ total TTM sales; sector ROE = total TTM profit ÷ the average of total equity now and a year earlier. Companies without the needed figures are left out of both numerator and denominator.' },
   { term: 'Sector medians', text: 'Median P/E and P/B use companies with a positive value only. Loss-making companies (P/E not meaningful) are excluded rather than counted as zero.' },
-  { term: 'Latest complete period', text: 'Views default to the latest quarter (or fiscal year) for which at least three quarters of the companies have the figures shown. A more recent, partial period can still be selected.' },
-  { term: 'Missing balance sheets', text: 'Some quarterly results are published before the balance sheet. Until it is filed, balance-sheet figures and ratios that use them (net cash, debt to equity, ROE, ROA, P/B) show “—” instead of zero.' },
+  { term: 'Latest complete period', text: 'Views default to the latest quarter (or year) for which at least three quarters of the companies have the figures shown. A more recent, partial period can still be selected.' },
+  { term: 'Missing balance sheets', text: 'Some quarterly results are published before the balance sheet. Until it is filed, equity and the ratios that use it (ROE, P/B) show “—” instead of zero.' },
   { term: 'Outliers', text: 'Charts clip extreme values (for example a P/E above 100x or growth from a very small base) so the rest of the sector stays readable. Clipped points are pinned to the chart edge and labelled with their true value; tables always show the exact figure.' },
-  { term: 'Hover values and downloads', text: 'Hover values, tables and CSV/Excel downloads show the workbook figures unrounded except for display. Chart images carry the title, source and as-of date. Daily price series are view-only.' },
+  { term: 'Chart images', text: 'Any chart can be saved as a JPG. The image carries the Insight Securities logo and watermark, the title, the source and the as-of date.' },
+];
+
+/** Extra rules for workbooks that carry daily market cap instead of share prices. */
+const marketCapRules = (from?: string): typeof RULES => [
+  { term: 'Share price', text: `${from ? `Actual closing prices are used before ${fmtDate(from)}. From then on, ` : ''}${from ? 'the' : 'The'} share price is market cap ÷ number of shares. The share counts are kept beside the workbook and are updated when a company issues shares.` },
+  { term: 'Past quarters', text: 'The workbook gives trailing figures for the latest quarter. For earlier quarters the dashboard applies the same rules: the four quarters to that date, and the market cap on the last trading day of the quarter. The latest quarter uses the latest market cap, exactly as in the workbook.' },
 ];
 
 export default function Methodology() {
@@ -21,6 +28,7 @@ export default function Methodology() {
   const m = bundle.meta;
   useEffect(() => { document.title = `Methodology: ${m.name} | Insight Securities Insights`; }, [m.name]);
   const defs = m.notes.definitions;
+  const rules = m.basis.price === 'marketcap' ? [...RULES.slice(0, 5), ...marketCapRules(m.basis.derivedPricesFrom), ...RULES.slice(5)] : RULES;
   return (
     <div>
       <PageIntro
@@ -43,7 +51,7 @@ export default function Methodology() {
 
             <SectionHeading title="How the dashboard uses the data" lead="Rules applied on top of the workbook when combining companies into a sector view." />
             <dl className="divide-y divide-line rounded-xl border border-line bg-surface">
-              {DASHBOARD_RULES.map((d) => (
+              {rules.map((d) => (
                 <div key={d.term} className="grid gap-1 px-5 py-4 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-6">
                   <dt className="text-[13.5px] font-semibold text-ink">{d.term}</dt>
                   <dd className="prose-measure text-[13.5px] leading-relaxed text-ink-2">{d.text}</dd>
@@ -96,7 +104,7 @@ export default function Methodology() {
           </aside>
         </div>
 
-        <SectionHeading title="Coverage by company" lead="Each company is compiled on its own fiscal year. Shorter histories reflect later listings or data availability." />
+        <SectionHeading title="Coverage by company" lead={`${m.yearType === 'calendar' ? 'Every company is analysed on calendar years, whatever its own year-end.' : 'Each company is compiled on its own fiscal year.'} Shorter histories reflect later listings or data availability.`} />
         <Panel
           title={`${bundle.companies.length} companies, ${bundle.companies.filter((c) => c.fyEndMonth === 6).length} with June year-ends`}
           titleText="Coverage by company"
@@ -107,16 +115,30 @@ export default function Methodology() {
             rows: bundle.companies,
             rowKey: (c) => c.ticker,
             columns: [
-              { key: 'c', header: 'Company', align: 'left', sticky: true, render: (c) => <CompanyCell ticker={c.ticker} name={c.name} />, exportValue: (c) => `${c.ticker} · ${c.name}`, sortValue: (c) => c.ticker },
-              { key: 'fy', header: 'FY ends', align: 'left', render: (c) => fyMonthName(c.fyEndMonth), exportValue: (c) => fyMonthName(c.fyEndMonth), sortValue: (c) => c.fyEndMonth },
-              { key: 'from', header: 'First quarter', align: 'left', render: (c) => (c.firstQuarter ? periodLabel(c.firstQuarter) : '—'), exportValue: (c) => (c.firstQuarter ? periodLabel(c.firstQuarter) : ''), sortValue: (c) => c.firstQuarter },
-              { key: 'to', header: 'Latest quarter', align: 'left', render: (c) => (c.lastQuarter ? periodLabel(c.lastQuarter) : '—'), exportValue: (c) => (c.lastQuarter ? periodLabel(c.lastQuarter) : ''), sortValue: (c) => c.lastQuarter },
-              { key: 'n', header: 'Quarters', render: (c) => c.quarters, exportValue: (c) => c.quarters, sortValue: (c) => c.quarters },
-              { key: 'sh', header: 'Shares', sub: 'mn', render: (c) => c.sharesOutstandingMn.toLocaleString('en-US'), exportValue: (c) => c.sharesOutstandingMn, sortValue: (c) => c.sharesOutstandingMn },
-              { key: 'px', header: 'Price history', align: 'left', render: (c) => (c.price ? `${fmtDate(c.price.from, 'short')} – ${fmtDate(c.price.to, 'short')}` : '—'), exportValue: (c) => (c.price ? `${c.price.from} to ${c.price.to}` : '') },
+              { key: 'c', header: 'Company', align: 'left', sticky: true, render: (c) => <CompanyCell ticker={c.ticker} name={c.name} />, sortValue: (c) => c.ticker },
+              { key: 'fy', header: 'FY ends', align: 'left', render: (c) => fyMonthName(c.fyEndMonth), sortValue: (c) => c.fyEndMonth },
+              { key: 'from', header: 'First quarter', align: 'left', render: (c) => (c.firstQuarter ? periodLabel(c.firstQuarter) : '—'), sortValue: (c) => c.firstQuarter },
+              { key: 'to', header: 'Latest quarter', align: 'left', render: (c) => (c.lastQuarter ? periodLabel(c.lastQuarter) : '—'), sortValue: (c) => c.lastQuarter },
+              { key: 'n', header: 'Quarters', render: (c) => c.quarters, sortValue: (c) => c.quarters },
+              { key: 'sh', header: 'Shares', sub: 'mn', render: (c) => (c.sharesOutstandingMn ? c.sharesOutstandingMn.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—'), sortValue: (c) => c.sharesOutstandingMn },
+              ...(bundle.companies.some((c) => c.basis) ? [{ key: 'basis', header: 'Basis', align: 'left' as const, render: (c: Company) => c.basis?.replace('->', '→') ?? '—', sortValue: (c: Company) => c.basis ?? null }] : []),
+              { key: 'px', header: 'Price history', align: 'left', render: (c) => (c.price ? `${fmtDate(c.price.from, 'short')} – ${fmtDate(c.price.to, 'short')}` : '—') },
             ],
           }}
         />
+        {bundle.companies.some((c) => c.note) && (
+          <>
+            <SectionHeading title="Notes on companies" lead="From the research team's workbook." />
+            <dl className="divide-y divide-line rounded-xl border border-line bg-surface">
+              {bundle.companies.filter((c) => c.note).map((c) => (
+                <div key={c.ticker} className="grid gap-1 px-5 py-3.5 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-6">
+                  <dt className="text-[13.5px] font-semibold text-ink">{c.ticker}</dt>
+                  <dd className="prose-measure text-[13.5px] leading-relaxed text-ink-2">{c.note}</dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        )}
         <Disclaimer />
       </div>
     </div>

@@ -11,12 +11,13 @@
  */
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import {
-  BALANCE_SHEET_INPUTS, CATALOG, NON_METRIC_COLUMNS, REQUIRED_COLUMNS, TEMPLATE_SHEETS,
+  BALANCE_SHEET_INPUTS, CATALOG, NON_METRIC_COLUMNS, TEMPLATE_SHEETS,
   inferUnit, slugify, type MetricDef, type Unit,
 } from './catalog.ts';
 import { ConvertError, hasSheet, loadWorkbook, readNotes, readTable, type Cell, type SheetTable, type Workbook } from './read.ts';
+import { readLayout } from './layouts.ts';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const OUT = join(ROOT, 'public/data');
@@ -26,6 +27,10 @@ type Status = 'ok' | 'na' | 'nm' | 'blank' | 'nobs' | 'err';
 interface SectorConfig {
   slug: string; name: string; shortName?: string; status: 'live' | 'coming_soon' | 'hidden' | 'dev';
   workbook?: string; description?: string;
+  /** Excel layout of this sector's workbook; see layouts.ts. */
+  template?: string;
+  /** Older workbook whose real closing prices are kept (psx-marketcap layout). */
+  priceHistory?: string;
   aggregates?: AggregateDef[]; kpis?: string[]; trend?: unknown; leagueTables?: string[];
   valuationMap?: unknown; compare?: unknown; companyCharts?: unknown; headToHead?: unknown;
   headline?: unknown; metricOverrides?: Record<string, Partial<MetricDef>>;
@@ -84,6 +89,12 @@ class Issues {
   warn(msg: string) { this.warnings.push(msg); }
 }
 
+/** A free-text column that only some layouts have, e.g. the consolidation basis or a data note. */
+function optionalText(cells: Record<string, Cell>, header: string, key: string) {
+  const t = String(cells[header]?.value ?? '').trim().replace(/\bCY figures/g, 'calendar-year figures').replace(/\bCY(20\d\d)/g, '$1');
+  return t ? { [key]: t } : {};
+}
+
 function findWorkbook(sector: SectorConfig): string {
   if (sector.workbook && existsSync(sector.workbook) && statSync(sector.workbook).isFile()) return resolve(sector.workbook);
   if (!sector.workbook) throw new ConvertError(`Sector "${sector.slug}" is live but has no "workbook" in sectors.config.json.`);
@@ -109,15 +120,19 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
   }
 
   const S = TEMPLATE_SHEETS;
-  const tCo = readTable(wb, S.companies, ['Ticker', 'Company'], REQUIRED_COLUMNS.Companies);
-  const tQ = readTable(wb, S.quarterly, ['Ticker', 'Quarter end'], REQUIRED_COLUMNS.Qtr_Input);
-  const tA = readTable(wb, S.annual, ['Ticker', 'Year'], REQUIRED_COLUMNS.Annual);
-  const tP = readTable(wb, S.prices, ['Ticker', 'Date', 'Price'], REQUIRED_COLUMNS.Prices);
+  const sourceDir = join(ROOT, 'data-src', sector.slug);
+  const layout = readLayout(sector.template, wb, {
+    // In --check mode the workbook sits elsewhere; its companion files stay in the sector folder.
+    dir: existsSync(join(dirname(file), 'share-counts.csv')) ? dirname(file) : sourceDir,
+    priceHistory: sector.priceHistory, root: ROOT,
+    warn: (m) => issues.warn(m), error: (m) => issues.error(m),
+  });
+  const { companies: tCo, quarterly: tQ, annual: tA, prices: tP, yearPrefix } = layout;
   const filingsSheet = hasSheet(wb, S.filings);
-  for (const t of [tCo, tQ, tA, tP]) if (t.blankRowsInside) issues.warn(`Sheet "${t.sheet}": ${t.blankRowsInside} empty row(s) between data rows were skipped. Check nothing was deleted by mistake.`);
+  for (const t of [...layout.raw, tP]) if (t.blankRowsInside) issues.warn(`Sheet "${t.sheet}": ${t.blankRowsInside} empty row(s) between data rows were skipped. Check nothing was deleted by mistake.`);
 
   // ---- formulas must have been calculated by Excel
-  for (const t of [tCo, tQ, tA]) {
+  for (const t of layout.raw) {
     const missingByCol = new Map<string, number[]>();
     for (const r of t.rows) for (const [h, c] of Object.entries(r.cells)) if (c.missingResult) {
       if (!missingByCol.has(h)) missingByCol.set(h, []);
@@ -130,7 +145,7 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
   }
 
   // ---- companies
-  const companies: Record<string, { ticker: string; name: string; shares: number; fyEndMonth: number; row: number }> = {};
+  const companies: Record<string, { ticker: string; name: string; shares: number; fyEndMonth: number; row: number; basis?: string; note?: string }> = {};
   for (const r of tCo.rows) {
     const ticker = String(r.cells['Ticker'].value ?? '').trim().toUpperCase();
     const name = String(r.cells['Company'].value ?? '').trim();
@@ -139,9 +154,9 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
     if (!ticker) continue;
     if (companies[ticker]) issues.error(`Companies row ${r.rowNumber}: ticker ${ticker} appears twice.`);
     if (!name) issues.error(`Companies row ${r.rowNumber}: ${ticker} has no company name.`);
-    if (shares === null || shares <= 0) issues.error(`Companies row ${r.rowNumber}: ${ticker} shares outstanding must be a positive number (found "${r.cells['Shares outstanding (mn)'].value ?? ''}").`);
+    if (layout.basis.price === 'average' && (shares === null || shares <= 0)) issues.error(`Companies row ${r.rowNumber}: ${ticker} shares outstanding must be a positive number (found "${r.cells['Shares outstanding (mn)'].value ?? ''}").`);
     if (fy === null || !Number.isInteger(fy) || fy < 1 || fy > 12) issues.error(`Companies row ${r.rowNumber}: ${ticker} FY end month must be 1-12 (6 = June, 12 = December).`);
-    companies[ticker] = { ticker, name, shares: shares ?? 0, fyEndMonth: fy ?? 12, row: r.rowNumber };
+    companies[ticker] = { ticker, name, shares: shares ?? 0, fyEndMonth: fy ?? 12, row: r.rowNumber, ...optionalText(r.cells, 'Basis used', 'basis'), ...optionalText(r.cells, 'Notes', 'note') };
   }
   if (!Object.keys(companies).length) issues.error('Companies sheet has no companies.');
 
@@ -153,7 +168,7 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
       if (NON_METRIC_COLUMNS.has(id)) continue;
       if (metrics[id]) { if (!metrics[id].basis.includes(basis)) metrics[id].basis.push(basis); continue; }
       const known = CATALOG[id];
-      const override = sector.metricOverrides?.[id] ?? {};
+      const override = { ...layout.metricOverrides[id], ...sector.metricOverrides?.[id] };
       if (known) {
         metrics[id] = { id, header: h, basis: [basis], ...known, ...override };
       } else {
@@ -171,6 +186,7 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
   const facts: Fact[] = [];
   const qIndex = new Map<string, Map<string, { values: Record<string, { value: number | null; status: Status }>; hasBS: boolean }>>();
   const seen = new Set<string>();
+  const noSales: Record<string, string[]> = {};
   const quarterCols = tQ.headers.filter((h) => !NON_METRIC_COLUMNS.has(slugify(h)));
   for (const r of tQ.rows) {
     const ticker = String(r.cells['Ticker'].value ?? '').trim().toUpperCase();
@@ -199,9 +215,14 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
       values[id] = v;
       facts.push(v.status === 'ok' ? [ticker, pk, id, round(v.value!)] : [ticker, pk, id, null, v.status]);
     }
-    if (values.net_sales?.status === 'blank') issues.warn(`Qtr_Input row ${r.rowNumber}: ${ticker} ${pk} has no net sales.`);
+    if (values.net_sales?.status === 'blank') (noSales[ticker] ??= []).push(pk);
     if (!qIndex.has(ticker)) qIndex.set(ticker, new Map());
     qIndex.get(ticker)!.set(pk, { values, hasBS });
+  }
+
+  for (const [t, ps] of Object.entries(noSales)) {
+    ps.sort();
+    issues.warn(`${t}: ${ps.length} quarter(s) have no net sales (${ps[0]}${ps.length > 1 ? ` to ${ps.at(-1)}` : ''}); they are left out of sales and profit charts.`);
   }
 
   // ---- annual facts
@@ -211,10 +232,10 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
   for (const r of tA.rows) {
     const ticker = String(r.cells['Ticker'].value ?? '').trim().toUpperCase();
     const year = asValue(r.cells['Year']).value;
-    if (!companies[ticker]) { issues.error(`Annual row ${r.rowNumber}: ticker "${ticker}" is not in the Companies sheet.`); continue; }
-    if (year === null || !Number.isInteger(year)) { issues.error(`Annual row ${r.rowNumber}: "Year" for ${ticker} must be a whole year like 2025.`); continue; }
-    const pk = `FY${year}`;
-    if (seenA.has(ticker + pk)) issues.error(`Annual row ${r.rowNumber}: ${ticker} ${pk} is entered twice.`);
+    if (!companies[ticker]) { issues.error(`${tA.sheet} row ${r.rowNumber}: ticker "${ticker}" is not in the Companies sheet.`); continue; }
+    if (year === null || !Number.isInteger(year)) { issues.error(`${tA.sheet} row ${r.rowNumber}: "Year" for ${ticker} must be a whole year like 2025.`); continue; }
+    const pk = `${yearPrefix}${year}`;
+    if (seenA.has(ticker + pk)) issues.error(`${tA.sheet} row ${r.rowNumber}: ${ticker} ${pk} is entered twice.`);
     seenA.add(ticker + pk);
     const status = String(r.cells['Status'].value ?? '').trim();
     (annualStatus[ticker] ??= {})[pk] = status || 'Complete';
@@ -222,7 +243,7 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
     for (const h of annualCols) {
       const id = slugify(h);
       let v = asValue(r.cells[h]);
-      if (v.status === 'err') { issues.warn(`Annual row ${r.rowNumber}, "${h}": unexpected value "${v.raw}"; shown as n/a.`); v = { value: null, status: 'na' }; }
+      if (v.status === 'err') { issues.warn(`${tA.sheet} row ${r.rowNumber}, "${h}": unexpected value "${v.raw}"; shown as n/a.`); v = { value: null, status: 'na' }; }
       facts.push(v.status === 'ok' ? [ticker, pk, id, round(v.value!)] : [ticker, pk, id, null, v.status]);
     }
   }
@@ -236,14 +257,14 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
     const d = asDate(r.cells['Date']);
     const p = asValue(r.cells['Price']).value;
     if (!companies[ticker]) { unknownPriceTickers.add(ticker); continue; }
-    if (!d || p === null || p <= 0) { badPrices++; if (badPrices <= 5) issues.warn(`Prices row ${r.rowNumber}: skipped (date or price missing/invalid).`); continue; }
+    if (!d || p === null || p <= 0) { badPrices++; if (badPrices <= 5) issues.warn(`${tP.sheet} row ${r.rowNumber}: skipped (date or price missing/invalid).`); continue; }
     const day = Math.floor(d.getTime() / 86400000);
     if (!priceMap.has(ticker)) priceMap.set(ticker, new Map());
     priceMap.get(ticker)!.set(day, p); // later rows win if a day is pasted twice
   }
-  if (badPrices > 5) issues.warn(`Prices: ${badPrices} rows skipped in total.`);
-  if (unknownPriceTickers.size) issues.warn(`Prices: tickers not in Companies were ignored: ${[...unknownPriceTickers].join(', ')}.`);
-  for (const t of Object.keys(companies)) if (!priceMap.has(t)) issues.warn(`Prices: no prices for ${t}; its price chart and valuation will be empty.`);
+  if (badPrices > 5) issues.warn(`${tP.sheet}: ${badPrices} rows skipped in total.`);
+  if (unknownPriceTickers.size) issues.warn(`${tP.sheet}: tickers not in Companies were ignored: ${[...unknownPriceTickers].join(', ')}.`);
+  for (const t of Object.keys(companies)) if (!priceMap.has(t)) issues.warn(`${tP.sheet}: no prices for ${t}; its price chart and valuation will be empty.`);
 
   // ---- spot-check Excel's calculated columns against an independent recalculation
   let checks = 0, mismatches = 0;
@@ -275,6 +296,27 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
       }
     }
   }
+  const differs = (what: string, ours: number, theirs: number) => {
+    checks++;
+    if (close(ours, theirs)) return;
+    mismatches++;
+    if (mismatches <= 8) issues.warn(`Check: ${what}: the workbook says ${theirs}, recalculated ${ours}.`);
+  };
+  // Our trailing figures against the workbook's own TTM sheet. A company already ahead of, or behind,
+  // the latest complete quarter is priced at a different date there, so only its own quarter is compared.
+  for (const e of layout.expected) {
+    const c = qIndex.get(e.ticker)?.get(e.period)?.values[e.metric];
+    const priced = ['market_cap', 'pe_ttm', 'ps_ttm', 'pb'].includes(e.metric);
+    if (priced && keyToIndex(e.period) < keyToIndex(layout.basis.latestQuarter ?? e.period)) continue;
+    if (c?.status === 'ok') differs(`${e.ticker} ${e.period} ${e.metric} (${e.where})`, c.value!, e.value);
+    else { checks++; mismatches++; issues.warn(`Check: ${e.ticker} ${e.period} ${e.metric}: the workbook says ${e.value}, but it could not be recalculated.`); }
+  }
+  // Calendar years must equal their four quarters.
+  if (yearPrefix === 'CY') for (const [ticker, pk, id, v] of facts) {
+    if (!pk.startsWith('CY') || v === null || !['net_sales', 'gross_profit', 'operating_profit', 'net_profit'].includes(id)) continue;
+    const parts = [1, 2, 3, 4].map((q) => qIndex.get(ticker)?.get(`${pk.slice(2)}Q${q}`)?.values[id]?.value ?? null);
+    if (parts.every((x) => x !== null)) differs(`${ticker} ${pk} ${id}`, parts.reduce((a, b) => a! + b!, 0)!, v);
+  }
   if (mismatches > 8) issues.warn(`Check: ${mismatches} of ${checks} recalculations differ from the workbook (first 8 listed).`);
 
   if (issues.errors.length) {
@@ -286,7 +328,7 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
   const allQuarters = [...new Set([...qIndex.values()].flatMap((m) => [...m.keys()]))].sort((a, b) => keyToIndex(a) - keyToIndex(b));
   const coverage = allQuarters.map((pk) => {
     let rows = 0, pl = 0, bs = 0;
-    for (const qs of qIndex.values()) { const q = qs.get(pk); if (!q) continue; rows++; if (q.values.net_sales?.status === 'ok') pl++; if (q.hasBS) bs++; }
+    for (const qs of qIndex.values()) { const q = qs.get(pk); if (!q) continue; if (q.values.net_sales?.status === 'ok') { rows++; pl++; } if (q.hasBS) bs++; }
     return { period: pk, companies: rows, pl, bs };
   });
   const nCo = Object.keys(companies).length;
@@ -306,6 +348,32 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
     const i = keyToIndex(pk); let s = 0;
     for (let k = 0; k < 4; k++) { const v = get(t, indexToKey(i - k), id); if (v === null) return null; s += v; }
     return s;
+  };
+  const annualValue = new Map(facts.filter((f) => f[1].startsWith(yearPrefix) && f[3] !== null).map((f) => [`${f[0]}|${f[1]}|${f[2]}`, f[3]!]));
+  const yearKeys = [...new Set([...annualValue.keys()].map((k) => k.split('|')[1]))].sort();
+  /** The same total or ratio on full years, for the Quarterly / Annual switch. Only companies with a complete year count. */
+  const annualPoints = (a: AggregateDef) => {
+    const num = a.metric ?? a.num!, den = a.den;
+    if (a.type === 'median' || a.minusOne || a.denAverageLag || ![num, den].every((id) => !id || metrics[id]?.basis.includes('FY'))) return undefined;
+    const val = (t: string, y: string, id: string) => annualValue.get(`${t}|${y}|${id}`) ?? null;
+    const total = (y: string, only?: (t: string) => boolean) => {
+      let top = 0, bottom = 0, n = 0;
+      for (const t of Object.keys(companies)) {
+        const v = val(t, y, num), d = den ? val(t, y, den) : 1;
+        if (v === null || !d || (only && !only(t))) continue;
+        top += v; bottom += d; n++;
+      }
+      return { v: n ? (den ? top / bottom : top) : null, n };
+    };
+    return yearKeys.map((y) => {
+      const prev = `${yearPrefix}${Number(y.slice(2)) - 1}`;
+      const cur = total(y);
+      // Totals compare the same companies in both years; ratios compare the sector as it was.
+      const then = den ? total(prev) : total(prev, (t) => val(t, y, num) !== null);
+      const now = den ? cur : total(y, (t) => val(t, prev, num) !== null);
+      const yoy = now.v === null || then.v === null ? null : den ? now.v - then.v : then.v > 0 ? now.v / then.v - 1 : null;
+      return { p: y, v: cur.v === null ? null : round(cur.v), n: cur.n, of: nCo, yoy: yoy === null ? null : round(yoy) };
+    });
   };
   const aggregates: Record<string, unknown> = {};
   const tickers = Object.keys(companies);
@@ -353,7 +421,7 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
     const refs = [a.metric, a.num, a.den].filter(Boolean).join(' ');
     const basis = a.ttm || a.denAverageLag || /ttm/.test(refs) ? 'ttm' : a.type === 'median' ? 'point' : 'quarter';
     const direction = a.direction ?? (a.type === 'median' && metrics[a.metric!]?.group === 'valuation' ? 'neutral' : 'higher');
-    aggregates[a.id] = { id: a.id, label: a.label, unit: a.unit, type: a.type, yoyKind: a.type === 'ratio_of_sums' ? 'pp' : 'pct', basis, direction, metric: a.metric ?? a.num, points, latest };
+    aggregates[a.id] = { id: a.id, label: a.label, unit: a.unit, type: a.type, yoyKind: a.type === 'ratio_of_sums' ? 'pp' : 'pct', basis, direction, metric: a.metric ?? a.num, points, latest, annual: annualPoints(a) };
   }
 
   // ---- company master
@@ -361,6 +429,7 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
     const qs = qIndex.get(t);
     const keys = qs ? [...qs.keys()].sort((a, b) => keyToIndex(a) - keyToIndex(b)) : [];
     const bsKeys = keys.filter((k) => qs!.get(k)!.hasBS);
+    const plKeys = keys.filter((k) => qs!.get(k)!.values.net_sales?.status === 'ok');
     const pm = priceMap.get(t);
     const days = pm ? [...pm.keys()].sort((a, b) => a - b) : [];
     const lastDay = days.at(-1), prevDay = days.at(-2);
@@ -369,10 +438,12 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
       name: companies[t].name,
       sharesOutstandingMn: companies[t].shares,
       fyEndMonth: companies[t].fyEndMonth,
-      firstQuarter: keys[0] ?? null,
-      lastQuarter: keys.at(-1) ?? null,
+      ...(companies[t].basis ? { basis: companies[t].basis } : {}),
+      ...(companies[t].note ? { note: companies[t].note } : {}),
+      firstQuarter: plKeys[0] ?? null,
+      lastQuarter: plKeys.at(-1) ?? null,
       lastBalanceSheet: bsKeys.at(-1) ?? null,
-      quarters: keys.length,
+      quarters: plKeys.length,
       annualStatus: annualStatus[t] ?? {},
       price: lastDay === undefined ? null : {
         from: iso(new Date(days[0] * 86400000)),
@@ -414,7 +485,7 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
   mkdirSync(join(dir, 'prices'), { recursive: true });
   const write = (name: string, data: unknown) => writeFileSync(join(dir, name), JSON.stringify(data));
   if (sector.heroImage) for (const w of [1376, 800]) if (!existsSync(join(ROOT, 'public', `${sector.heroImage.src}-${w}.webp`))) issues.warn(`Hero image public/${sector.heroImage.src}-${w}.webp is missing; the hero will show without a photo.`);
-  const notes = readNotes(wb, S.start, [S.quarterly, S.annual, 'Compare', S.companies, S.prices]);
+  const notes = readNotes(wb, S.start, layout.noteSheets);
   const sha = createHash('sha256').update(buf).digest('hex');
   const generatedAt = new Date().toISOString();
 
@@ -431,7 +502,9 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
     source: { file: basename(file), sha256: sha, modified: statSync(file).mtime.toISOString() },
     asOf: { financials: quarterEnd(latestPL), financialsPeriod: latestPL, balanceSheet: quarterEnd(latestBS), balanceSheetPeriod: latestBS, prices: iso(new Date(lastPriceDay * 86400000)) },
     quarters: allQuarters,
-    fiscalYears: [...new Set(facts.filter((f) => f[1].startsWith('FY')).map((f) => f[1]))].sort(),
+    fiscalYears: [...new Set(facts.filter((f) => f[1].startsWith(yearPrefix)).map((f) => f[1]))].sort(),
+    yearType: yearPrefix === 'CY' ? 'calendar' : 'fiscal',
+    basis: layout.basis,
     coverage,
     aggregates,
     config: {

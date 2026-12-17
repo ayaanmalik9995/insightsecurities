@@ -1,15 +1,8 @@
 import type { ECharts } from 'echarts/core';
 import { track } from './analytics';
+import type { Palette } from './theme';
 
-export interface TableExport {
-  /** File name without extension. */
-  name: string;
-  title: string;
-  columns: string[];
-  rows: (string | number | null)[][];
-  /** Source / as-of / disclaimer lines appended under the table. */
-  footer: string[];
-}
+export interface KeyItem { label: string; color: string; dashed?: boolean }
 
 const safe = (s: string) => s.replace(/[^\w\-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
 
@@ -24,61 +17,127 @@ function save(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-function csvCell(v: string | number | null) {
-  if (v === null || v === undefined) return '';
-  const s = String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
-export function downloadCSV(t: TableExport, sector: string) {
-  const lines = [t.title, '', t.columns.map(csvCell).join(','), ...t.rows.map((r) => r.map(csvCell).join(',')), '', ...t.footer.map(csvCell)];
-  save(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), `${safe(t.name)}.csv`);
-  track('insights_download', { sector, item: t.name, format: 'csv' });
-}
-
-export async function downloadXLSX(t: TableExport, sector: string) {
-  const { default: writeXlsxFile } = await import('write-excel-file');
-  type C = { value: string | number; type?: typeof String | typeof Number; fontWeight?: 'bold'; wrap?: boolean } | null;
-  const data: C[][] = [
-    [{ value: t.title, fontWeight: 'bold' }],
-    [],
-    t.columns.map((c) => ({ value: c, fontWeight: 'bold' as const })),
-    ...t.rows.map((r) => r.map((v) => (v === null || v === '' ? null : typeof v === 'number' ? { value: v, type: Number } : { value: v, type: String }))),
-    [],
-    ...t.footer.map((f) => [{ value: f, type: String }]),
-  ];
-  const blob = (await writeXlsxFile(data as never, { columns: t.columns.map((_, i) => ({ width: i === 0 ? 34 : 16 })) } as never)) as unknown;
-  if (blob instanceof Blob) save(blob, `${safe(t.name)}.xlsx`);
-  else save(new Blob([blob as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${safe(t.name)}.xlsx`);
-  track('insights_download', { sector, item: t.name, format: 'xlsx' });
-}
-
-/** Chart image with its title, subtitle and source stamped on, so a shared PNG keeps its provenance. */
-export async function downloadChartPNG(chart: ECharts, opts: { name: string; title: string; subtitle?: string; footer: string; background: string; ink: string; muted: string; sector: string }) {
-  const scale = 2;
-  const url = chart.getDataURL({ type: 'png', pixelRatio: scale, backgroundColor: opts.background });
+async function loadImage(src: string) {
   const img = new Image();
-  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
-  const pad = 28 * scale;
-  const titleH = 30 * scale, subH = opts.subtitle ? 22 * scale : 0, footH = 34 * scale;
-  const canvas = document.createElement('canvas');
-  canvas.width = img.width + pad * 2;
-  canvas.height = img.height + pad * 2 + titleH + subH + footH;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = opts.background;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = opts.ink;
-  ctx.font = `600 ${19 * scale}px "Source Serif 4", Georgia, serif`;
-  ctx.fillText(opts.title, pad, pad + 20 * scale, canvas.width - pad * 2);
-  if (opts.subtitle) {
-    ctx.fillStyle = opts.muted;
-    ctx.font = `400 ${12.5 * scale}px Inter, system-ui, sans-serif`;
-    ctx.fillText(opts.subtitle, pad, pad + titleH + 14 * scale, canvas.width - pad * 2);
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = src; });
+  return img;
+}
+
+/**
+ * The Insight Securities logo for a light or dark picture. The sharper file has white
+ * lettering, so on light pictures the lettering is turned dark and the green mark is kept.
+ */
+async function brandLogo(dark: boolean): Promise<HTMLCanvasElement> {
+  const img = await loadImage(`${import.meta.env.BASE_URL}brand/footer-logo.png`);
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(img, 0, 0);
+  if (!dark) {
+    const px = ctx.getImageData(0, 0, c.width, c.height);
+    const d = px.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const white = d[i] / 255; // the green mark has no red in it, the white lettering is all red
+      for (let k = 0; k < 3; k++) d[i + k] = Math.round(d[i + k] * (1 - white) + 22 * white);
+    }
+    ctx.putImageData(px, 0, 0);
   }
-  ctx.drawImage(img, pad, pad + titleH + subH);
-  ctx.fillStyle = opts.muted;
-  ctx.font = `400 ${11 * scale}px Inter, system-ui, sans-serif`;
-  ctx.fillText(opts.footer, pad, canvas.height - pad + 4 * scale, canvas.width - pad * 2);
-  canvas.toBlob((b) => b && save(b, `${safe(opts.name)}.png`), 'image/png');
-  track('insights_download', { sector: opts.sector, item: opts.name, format: 'png' });
+  return c;
+}
+
+function wrap(ctx: CanvasRenderingContext2D, text: string, width: number) {
+  text = text.replace(/PKR (\S+) (bn|mn)/g, 'PKR\u00a0$1\u00a0$2'); // never split an amount over two lines
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && ctx.measureText(next).width > width) { lines.push(line); line = word; } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+/**
+ * The chart as a JPG that can travel on its own (WhatsApp groups, slides): the finding as a
+ * title, Insight logo top right, a faint Insight watermark behind the chart, source at the foot.
+ */
+export async function downloadChartJPG(chart: ECharts, o: { label: string; legend?: KeyItem[]; name: string; title: string; subtitle?: string; footer: string; palette: Palette; sector: string }) {
+  const { palette: p } = o;
+  const cssW = chart.getWidth();
+  // At least about 1,600 px wide, so a chart saved from a phone is still sharp on a big screen.
+  const s = Math.min(4, Math.max(2, 1600 / (cssW + 56)));
+  // Charts drawn on a transparent background, so the watermark shows through behind the bars and lines.
+  chart.dispatchAction({ type: 'hideTip' });
+  const [img, logo] = await Promise.all([
+    loadImage(chart.getDataURL({ type: 'png', pixelRatio: s, backgroundColor: 'rgba(0,0,0,0)' })),
+    brandLogo(p.theme === 'dark'),
+    document.fonts?.ready,
+  ]);
+
+  const pad = 28 * s;
+  const W = img.width + pad * 2;
+  const logoH = 34 * s, logoW = (logoH * logo.width) / logo.height;
+  const serif = `600 ${19 * s}px "Source Serif 4", Georgia, serif`;
+  const sans = (px: number) => `400 ${px * s}px Inter, system-ui, sans-serif`;
+
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d')!;
+  ctx.font = serif;
+  const title = wrap(ctx, o.title, W - pad * 2 - logoW - 24 * s);
+  const titleH = Math.max(title.length * 25 * s, logoH);
+  ctx.font = sans(12.5);
+  const sub = o.subtitle ? wrap(ctx, o.subtitle, W - pad * 2) : [];
+  ctx.font = sans(10.5);
+  const foot = wrap(ctx, o.footer, W - pad * 2);
+  const keyH = o.legend ? 24 * s : 0;
+  const topH = 19 * s; // the line above the title saying who the chart is about
+  const chartY = pad + topH + titleH + (sub.length ? 8 * s + sub.length * 17 * s : 0) + keyH + 12 * s;
+
+  canvas.width = W; // setting the size clears the canvas and its settings
+  canvas.height = chartY + img.height + 14 * s + foot.length * 15 * s + pad * 0.7;
+  ctx.fillStyle = p.surface;
+  ctx.fillRect(0, 0, W, canvas.height);
+
+  // Watermark, behind the chart
+  const markW = Math.min(img.width * 0.62, (img.height * 0.55 * logo.width) / logo.height);
+  const markH = (markW * logo.height) / logo.width;
+  ctx.globalAlpha = p.theme === 'dark' ? 0.1 : 0.09;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(logo, (W - markW) / 2, chartY + (img.height - markH) / 2, markW, markH);
+  ctx.globalAlpha = 1;
+  ctx.drawImage(img, pad, chartY);
+
+  ctx.drawImage(logo, W - pad - logoW, pad, logoW, logoH);
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = p.brandInk;
+  ctx.font = `600 ${12.5 * s}px Inter, system-ui, sans-serif`;
+  ctx.fillText(o.label, pad, pad + 10 * s, W - pad * 2 - logoW - 24 * s);
+  ctx.fillStyle = p.ink;
+  ctx.font = serif;
+  title.forEach((l, i) => ctx.fillText(l, pad, pad + topH + 19 * s + i * 25 * s));
+  ctx.fillStyle = p.muted;
+  ctx.font = sans(12.5);
+  sub.forEach((l, i) => ctx.fillText(l, pad, pad + topH + titleH + 20 * s + i * 17 * s));
+  if (o.legend) {
+    ctx.font = `600 ${12 * s}px Inter, system-ui, sans-serif`;
+    let x = pad;
+    const y = chartY - 18 * s;
+    for (const k of o.legend) {
+      ctx.fillStyle = k.color;
+      ctx.beginPath();
+      ctx.roundRect(x, y - 9 * s, 10 * s, 10 * s, 2.5 * s);
+      ctx.fill();
+      ctx.fillStyle = p.ink2;
+      ctx.fillText(k.label, x + 15 * s, y);
+      x += 15 * s + ctx.measureText(k.label).width + 18 * s;
+    }
+    ctx.fillStyle = p.muted;
+  }
+  ctx.font = sans(10.5);
+  foot.forEach((l, i) => ctx.fillText(l, pad, chartY + img.height + 26 * s + i * 15 * s));
+
+  const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.93));
+  if (blob) save(blob, `${safe(o.name)}.jpg`);
+  track('insights_download', { sector: o.sector, item: o.name, format: 'jpg' });
 }

@@ -383,3 +383,8 @@
     animation: none;
   }
 }
+
+/* ECharts adds its pop-up box before it has content; keep it out of sight until then. */
+.ins-tooltip:empty {
+  display: none !important;
+}

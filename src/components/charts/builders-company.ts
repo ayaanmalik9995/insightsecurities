@@ -2,7 +2,6 @@ import type { EChartsOption } from './echarts';
 import type { Palette } from '../../lib/theme';
 import type { Unit } from '../../lib/types';
 import { fmt, fmtChange } from '../../lib/format';
-import { periodAxis, periodLabel } from '../../lib/periods';
 import { axisCommon, categoryAxisCommon, tipHTML, tone, tooltipBase, type TipRow } from './style';
 
 const MONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -10,7 +9,6 @@ const dayLabelMs = (ms: number) => {
   const d = new Date(ms);
   return `${d.getUTCDate()} ${MONS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 };
-const pkrAxis = (v: number) => fmt(v, 'pkr_mn', { compact: true });
 
 /** Daily price line (adjusted closes). LTTB downsampling keeps long ranges smooth; optional log scale. */
 export function priceChart(p: Palette, o: { points: [number, number][]; ticker: string; up: boolean; log?: boolean; source: string }): EChartsOption {
@@ -100,46 +98,6 @@ export function rebasedPrices(p: Palette, o: { series: { ticker: string; color: 
   };
 }
 
-/** Cash up, debt down, net cash as a line: balance-sheet strength at a glance. */
-export function mirroredBalance(p: Palette, o: { periods: string[]; up: { name: string; values: (number | null)[] }[]; down: { name: string; values: (number | null)[] }[]; net: (number | null)[]; netName: string; source: string }): EChartsOption {
-  const upColors = [p.data, p.data2];
-  const downColors = [p.neg, `${p.neg}b3`, `${p.neg}66`];
-  const all = [
-    ...o.up.map((s, i) => ({ s, sign: 1, color: upColors[i] ?? p.data2 })),
-    ...o.down.map((s, i) => ({ s, sign: -1, color: downColors[i] ?? p.neg })),
-  ];
-  return {
-    grid: { left: 8, right: 12, top: 36, bottom: 4, containLabel: true },
-    legend: { show: true, top: 0, left: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 10, itemGap: 14, textStyle: { color: p.muted, fontSize: 11, fontFamily: p.font } },
-    xAxis: { type: 'category', data: o.periods.map(periodAxis), ...categoryAxisCommon(p) },
-    yAxis: { type: 'value', ...axisCommon(p), axisLabel: { ...axisCommon(p).axisLabel, formatter: pkrAxis }, splitNumber: 4 },
-    tooltip: {
-      ...tooltipBase(p),
-      trigger: 'axis',
-      axisPointer: { type: 'shadow', shadowStyle: { color: p.theme === 'dark' ? 'rgba(255,255,255,0.04)' : 'rgba(16,26,21,0.04)' } },
-      formatter: (params: unknown) => {
-        const i = (params as { dataIndex: number }[])[0].dataIndex;
-        const rows: TipRow[] = [
-          ...all.map(({ s, color }) => ({ label: s.name, value: fmt(s.values[i], 'pkr_mn', { currency: true }), color })),
-          { label: o.netName, value: fmt(o.net[i], 'pkr_mn', { currency: true }), bold: true, color: p.ink },
-        ];
-        return tipHTML(p, periodLabel(o.periods[i]), (o.net[i] ?? 0) >= 0 ? 'Net cash position' : 'Net debt position', rows, o.source);
-      },
-    },
-    series: [
-      ...all.map(({ s, sign, color }) => ({
-        type: 'bar' as const,
-        name: s.name,
-        stack: sign > 0 ? 'up' : 'down',
-        data: s.values.map((v) => (v === null ? null : sign * Math.abs(v))),
-        itemStyle: { color },
-        barMaxWidth: 18,
-        emphasis: { focus: 'series' as const },
-      })),
-      { type: 'line' as const, name: o.netName, data: o.net, symbol: 'circle', symbolSize: 5, lineStyle: { color: p.ink, width: 1.8 }, itemStyle: { color: p.ink }, z: 5 },
-    ],
-  };
-}
 
 /** Dot plot: one row per metric, one dot per company. Each row is scaled to the companies shown so units can share the axis. */
 export function dotPlot(p: Palette, o: { metrics: { id: string; label: string; unit: Unit }[]; companies: { ticker: string; color: string; values: Record<string, number | null> }[]; periodText: string; source: string }): EChartsOption {

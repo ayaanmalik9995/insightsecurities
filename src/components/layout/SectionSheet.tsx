@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router';
-import { BookOpen, Building2, Check, ChevronDown, Download, GitCompareArrows, LayoutDashboard, LayoutGrid, Scale, X } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, Download, GitCompareArrows, LayoutDashboard, LayoutGrid, Scale, X } from 'lucide-react';
 import { useSector } from '../../lib/sector-context';
 import { useTheme } from '../../lib/theme';
 import { track } from '../../lib/analytics';
@@ -10,14 +10,16 @@ import { useInstall } from '../../lib/install';
 export const SECTIONS = [
   { to: '', label: 'Overview', blurb: 'The sector story: profits, margins and league tables', Icon: LayoutDashboard, end: true },
   { to: 'valuation', label: 'Valuation', blurb: 'Who looks cheap, and the full comparison table', Icon: Scale },
-  { to: 'companies', label: 'Companies', blurb: 'Every company, with a deep-dive page for each', Icon: Building2 },
   { to: 'compare', label: 'Compare', blurb: 'Put two to four companies side by side', Icon: GitCompareArrows },
   { to: 'methodology', label: 'Methodology', blurb: 'How each figure is calculated, and data dates', Icon: BookOpen },
 ];
 
-export function currentSection(pathname: string) {
+/** Company pages are reached from the footer, the search and the charts, so they have a name but no menu entry. */
+const COMPANIES = { label: 'Companies' };
+
+export function currentSection(pathname: string): { label: string } {
   const seg = pathname.split('/')[2] ?? '';
-  if (seg === 'company') return SECTIONS[2];
+  if (seg === 'company' || seg === 'companies') return COMPANIES;
   return SECTIONS.find((s) => s.to === seg) ?? SECTIONS[0];
 }
 

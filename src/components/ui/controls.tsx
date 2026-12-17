@@ -1,7 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, Download, FileSpreadsheet, FileText, Image as ImageIcon, MoveDown, MoveUp } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, Download, MoveDown, MoveUp } from 'lucide-react';
 import { useTheme } from '../../lib/theme';
-import { menuMotion, useFitInView } from '../../lib/popover';
 
 /** Segmented control with a sliding selection indicator. */
 export function Segmented<T extends string>({ value, onChange, options, label, size = 'md', tone = 'default' }: {
@@ -107,78 +106,28 @@ export function Skeleton({ className = '', style }: { className?: string; style?
   return <div aria-hidden className={`skeleton ${className}`} style={style} />;
 }
 
-export interface DownloadAction {
-  kind: 'png' | 'csv' | 'xlsx';
-  run: () => void | Promise<void>;
+/** Saves the chart as a JPG, ready to share. */
+export function DownloadButton({ run }: { run: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      aria-label="Download this chart as a JPG image"
+      title="Download as JPG"
+      onClick={async () => { setBusy(true); try { await run(); } finally { setBusy(false); } }}
+      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-[13px] font-medium text-ink-2 transition-colors hover:border-line-strong hover:text-ink disabled:opacity-60"
+    >
+      <Download aria-hidden className="size-3.5" />
+      <span>JPG</span>
+    </button>
+  );
 }
 
-const DL_META = {
-  png: { label: 'Chart image', ext: 'PNG', Icon: ImageIcon },
-  csv: { label: 'Table data', ext: 'CSV', Icon: FileText },
-  xlsx: { label: 'Table data', ext: 'Excel', Icon: FileSpreadsheet },
-};
-
-export function DownloadMenu({ actions }: { actions: DownloadAction[] }) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  useFitInView(menuRef, open);
-  const id = useId();
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', close);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close); };
-  }, [open]);
-  if (!actions.length) return null;
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen((o) => !o)}
-        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-[13px] font-medium text-ink-2 transition-colors hover:border-line-strong hover:text-ink"
-      >
-        <Download aria-hidden className="size-3.5" />
-        <span className="hidden sm:inline">Download</span>
-      </button>
-      <div
-        id={id}
-        role="menu"
-        ref={menuRef}
-        className={`absolute right-0 top-full z-30 mt-1.5 w-52 origin-top rounded-xl border border-line bg-surface p-1 shadow-pop ${menuMotion(open)}`}
-      >
-        {actions.map((a) => {
-          const m = DL_META[a.kind];
-          return (
-            <button
-              key={a.kind}
-              type="button"
-              role="menuitem"
-              tabIndex={open ? 0 : -1}
-              disabled={busy !== null}
-              onClick={async () => {
-                setBusy(a.kind);
-                try { await a.run(); } finally { setBusy(null); setOpen(false); }
-              }}
-              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink"
-            >
-              <m.Icon aria-hidden className="size-4 text-muted" />
-              <span className="flex-1">{m.label}</span>
-              <span className="text-[11px] font-semibold text-faint">{busy === a.kind ? '…' : m.ext}</span>
-            </button>
-          );
-        })}
-        <p className="px-2.5 pb-1.5 pt-1 text-[10.5px] leading-snug text-faint">Downloads include the source and as-of date.</p>
-      </div>
-    </div>
-  );
+export type Basis = 'quarterly' | 'annual';
+/** Quarterly / Annual switch for charts over time. */
+export function BasisSwitch({ value, onChange, size }: { value: Basis; onChange: (b: Basis) => void; size?: 'sm' | 'md' }) {
+  return <Segmented<Basis> label="Quarterly or annual figures" size={size} value={value} onChange={onChange} options={[{ value: 'quarterly', label: 'Quarterly' }, { value: 'annual', label: 'Annual' }]} />;
 }
 
 export function Chip({ children, tone = 'default', title }: { children: ReactNode; tone?: 'default' | 'brand' | 'accent' | 'warn' | 'deep'; title?: string }) {

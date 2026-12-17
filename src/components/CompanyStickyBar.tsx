@@ -9,7 +9,6 @@ const JUMPS = [
   { id: 'results', label: 'Results' },
   { id: 'returns', label: 'Margins' },
   { id: 'valuation', label: 'Valuation' },
-  { id: 'balance', label: 'Balance' },
   { id: 'ratios', label: 'Ratios' },
 ];
 

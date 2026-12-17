@@ -155,7 +155,7 @@ export function readTable(wb: Workbook, sheetName: string, keyColumns: string[],
 
 export const hasSheet = (wb: Workbook, name: string) => Boolean(wb.Sheets[name]);
 
-/** Read the "RATIOS" definitions block from Start and the note under each sheet title. */
+/** Read the ratio definitions block from Start ("RATIOS" or "HOW EACH RATIO IS WORKED OUT") and the note under each sheet title. */
 export function readNotes(wb: Workbook, startSheet: string, otherSheets: string[]) {
   const definitions: { term: string; text: string }[] = [];
   const ws = wb.Sheets[startSheet];
@@ -166,7 +166,7 @@ export function readNotes(wb: Workbook, startSheet: string, otherSheets: string[
       const vals: string[] = [];
       for (let c = range.s.c; c <= range.e.c; c++) { const t = cellText(at(ws, r, c)); if (t) vals.push(t); }
       if (!vals.length) continue;
-      if (vals.length === 1 && /^[A-Z][A-Z ,/&]+$/.test(vals[0])) { inRatios = vals[0] === 'RATIOS'; continue; }
+      if (vals.length === 1 && /^[A-Z][A-Z ,/&]+$/.test(vals[0])) { inRatios = /\bRATIOS?\b/.test(vals[0]); continue; }
       if (inRatios && vals.length >= 2) definitions.push({ term: vals[0], text: vals.slice(1).join(' ') });
     }
   }

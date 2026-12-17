@@ -1,5 +1,5 @@
 {
-  "$comment": "One entry per sector. To add a sector: put its workbook in data-src/<slug>/, add an entry here with status \"live\", run `npm run data`. Metric ids are the workbook column headers in snake_case (e.g. 'PE TTM' -> pe_ttm). Aggregates/KPIs/league tables reference those ids. heroImage.src is a path prefix: the build expects <src>-1376.webp and <src>-800.webp in public/. To use the alternative tablet-press photo, set it to images/sectors/pharma-alt.",
+  "$comment": "One entry per sector. To add a sector: put its workbook in data-src/<slug>/, add an entry here with status \"live\" and the \"template\" that matches its Excel layout (see scripts/convert/layouts.ts), run `npm run data`. Metric ids are the workbook column headers in snake_case (e.g. 'PE TTM' -> pe_ttm). Aggregates/KPIs/league tables reference those ids. heroImage.src is a path prefix: the build expects <src>-1376.webp and <src>-800.webp in public/. To use the alternative tablet-press photo, set it to images/sectors/pharma-alt.",
   "defaultSector": "pharma",
   "sectors": [
     {
@@ -9,7 +9,8 @@
       "status": "live",
       "workbook": "data-src/pharma",
       "description": "PSX-listed pharmaceutical manufacturers: multinationals and local players, June and December fiscal years.",
-      "template": "psx-standard",
+      "template": "psx-marketcap",
+      "priceHistory": "data-src/pharma/previous/PSX_Pharma_Model.xlsx",
       "aggregates": [
         {
           "id": "revenue_ttm",
@@ -137,7 +138,7 @@
         "ttm_revenue_growth",
         "net_margin",
         "roe_ttm",
-        "net_cash_per_share"
+        "ttm_net_profit_growth"
       ],
       "valuationMap": {
         "x": "roe_ttm",
@@ -156,14 +157,11 @@
           "rank:pe",
           "rank:pb",
           "roe",
-          "roa",
           "gross_margin",
           "operating_margin",
           "net_margin",
           "revenue_growth",
-          "net_profit_growth",
-          "debt_to_equity",
-          "net_cash_per_share"
+          "net_profit_growth"
         ],
         "quarterly": [
           "pe_ttm",
@@ -172,7 +170,6 @@
           "rank:pe_ttm",
           "rank:pb",
           "roe_ttm",
-          "roa_ttm",
           "gross_margin",
           "operating_margin",
           "net_margin",
@@ -181,9 +178,7 @@
           "ttm_revenue_growth",
           "net_profit_growth_qoq",
           "net_profit_growth_yoy",
-          "ttm_net_profit_growth",
-          "debt_to_equity",
-          "net_cash_per_share"
+          "ttm_net_profit_growth"
         ]
       },
       "companyCharts": {
@@ -197,30 +192,19 @@
           "net_margin"
         ],
         "returns": [
-          "roe_ttm",
-          "roa_ttm"
+          "roe_ttm"
         ],
         "valuation": [
           "pe_ttm",
           "pb"
         ],
-        "cash": [
-          "cash_and_bank",
-          "short_term_investments"
-        ],
-        "debt": [
-          "short_term_debt",
-          "current_portion_of_lt_debt",
-          "long_term_debt"
-        ],
-        "netCash": "net_cash",
         "stats": [
           "market_cap",
           "pe_ttm",
           "pb",
           "roe_ttm",
           "net_margin",
-          "net_cash_per_share"
+          "ttm_revenue_growth"
         ]
       },
       "headToHead": {
@@ -239,8 +223,7 @@
           "pb",
           "roe_ttm",
           "net_margin",
-          "ttm_revenue_growth",
-          "debt_to_equity"
+          "ttm_revenue_growth"
         ]
       },
       "metricOverrides": {},
@@ -406,7 +389,7 @@
         "ttm_revenue_growth",
         "net_margin",
         "roe_ttm",
-        "net_cash_per_share"
+        "ttm_net_profit_growth"
       ],
       "valuationMap": {
         "x": "roe_ttm",
@@ -425,14 +408,11 @@
           "rank:pe",
           "rank:pb",
           "roe",
-          "roa",
           "gross_margin",
           "operating_margin",
           "net_margin",
           "revenue_growth",
-          "net_profit_growth",
-          "debt_to_equity",
-          "net_cash_per_share"
+          "net_profit_growth"
         ],
         "quarterly": [
           "pe_ttm",
@@ -441,7 +421,6 @@
           "rank:pe_ttm",
           "rank:pb",
           "roe_ttm",
-          "roa_ttm",
           "gross_margin",
           "operating_margin",
           "net_margin",
@@ -450,9 +429,7 @@
           "ttm_revenue_growth",
           "net_profit_growth_qoq",
           "net_profit_growth_yoy",
-          "ttm_net_profit_growth",
-          "debt_to_equity",
-          "net_cash_per_share"
+          "ttm_net_profit_growth"
         ]
       },
       "companyCharts": {
@@ -466,30 +443,19 @@
           "net_margin"
         ],
         "returns": [
-          "roe_ttm",
-          "roa_ttm"
+          "roe_ttm"
         ],
         "valuation": [
           "pe_ttm",
           "pb"
         ],
-        "cash": [
-          "cash_and_bank",
-          "short_term_investments"
-        ],
-        "debt": [
-          "short_term_debt",
-          "current_portion_of_lt_debt",
-          "long_term_debt"
-        ],
-        "netCash": "net_cash",
         "stats": [
           "market_cap",
           "pe_ttm",
           "pb",
           "roe_ttm",
           "net_margin",
-          "net_cash_per_share"
+          "ttm_revenue_growth"
         ]
       },
       "headToHead": {
@@ -508,8 +474,7 @@
           "pb",
           "roe_ttm",
           "net_margin",
-          "ttm_revenue_growth",
-          "debt_to_equity"
+          "ttm_revenue_growth"
         ]
       },
       "metricOverrides": {},

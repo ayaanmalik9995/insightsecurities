@@ -84,13 +84,6 @@ export function fmtCell(c: { v: number | null; s: Status }, unit: Unit, o: FmtOp
 
 export const UNIT_LABEL: Record<Unit, string> = { pkr_mn: 'PKR mn', pct: '%', x: 'x', rs: 'Rs', number: '' };
 
-/** Plain value for CSV/XLSX exports (no thousands separators, % as number). */
-export function exportValue(c: { v: number | null; s: Status }, unit: Unit): number | string {
-  if (c.s !== 'ok' || c.v === null) return STATUS_TEXT[c.s] === '—' ? '' : STATUS_TEXT[c.s];
-  if (unit === 'pct') return Math.round(c.v * 100 * 100) / 100;
-  return Math.round(c.v * 100) / 100;
-}
-
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "30 Sep 2026" (long) or "Sep 2026" (short); fixed English months so "Sept" never appears. */
 export function fmtDate(iso: string, style: 'short' | 'long' = 'long') {
