@@ -110,7 +110,7 @@ export async function downloadChartJPG(chart: ECharts, o: { label: string; legen
   // Watermark, behind the chart
   const markH = Math.min(img.height * 0.62, 210 * s);
   const markW = (markH * sign.width) / sign.height;
-  ctx.globalAlpha = p.theme === 'dark' ? 0.15 : 0.1;
+  ctx.globalAlpha = p.theme === 'dark' ? 0.09 : 0.06;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(sign, (W - markW) / 2, chartY + (img.height - markH) / 2, markW, markH);
   ctx.globalAlpha = 1;
