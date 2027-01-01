@@ -5,15 +5,13 @@ import { useSector } from '../lib/sector-context';
 import { useTheme } from '../lib/theme';
 import { comparePeriods, loadPrices } from '../lib/data';
 import { fmt, fmtCell, fmtDate, UNIT_LABEL } from '../lib/format';
-import { periodAxis, periodLabel } from '../lib/periods';
+import { periodLabel } from '../lib/periods';
 import { track } from '../lib/analytics';
 import { EChart } from '../components/charts/EChart';
 import { linesOverTime } from '../components/charts/builders';
-import { dotPlot, rebasedPrices } from '../components/charts/builders-company';
-import { axisCommon, categoryAxisCommon, tipHTML, tooltipBase } from '../components/charts/style';
+import { dotPlot, groupedColumns, rebasedPrices } from '../components/charts/builders-company';
 import { BasisSwitch, Segmented, Skeleton, type Basis } from '../components/ui/controls';
 import { Disclaimer, PageIntro, Panel, SectionHeading } from '../components/ui/Panel';
-import type { EChartsOption } from '../components/charts/echarts';
 import { Boundary, Unavailable } from '../components/ui/Boundary';
 
 const MAX = 4;
@@ -45,7 +43,7 @@ export default function Compare() {
 
   const [adding, setAdding] = useState(false);
   const comps = picked.map((t, i) => ({ ticker: t, color: colors[i], co: bundle.companyByTicker.get(t)! }));
-  const src = `Financials to ${fmtDate(m.asOf.financials)}`;
+  const key = comps.map((c) => ({ label: c.ticker, color: c.color, to: `/${slug}/company/${c.ticker}` }));
 
   // Flows as grouped columns: the last 5 complete years, or the last 8 quarters.
   const [basis, setBasis] = useState<Basis>('annual');
@@ -55,22 +53,11 @@ export default function Compare() {
   const shown = [...new Set(picked.flatMap((t) => bundle.periodsFor(t, annual ? 'FY' : 'Q').filter((y) => bundle.cell(t, y, 'net_sales').s === 'ok')))].sort(comparePeriods).slice(annual ? -5 : -8);
   const latestShown = shown.at(-1);
   const basisSwitch = <BasisSwitch value={basis} onChange={(v) => { setBasis(v); track('insights_period_change', { sector: slug, view: 'compare_basis', period: v }); }} />;
-  const groupedFlow = (metric: string): EChartsOption => ({
-    grid: { left: 8, right: 8, top: 16, bottom: 4, containLabel: true },
-    xAxis: { type: 'category', data: shown.map(periodAxis), ...categoryAxisCommon(palette) },
-    yAxis: { type: 'value', ...axisCommon(palette), axisLabel: { ...axisCommon(palette).axisLabel, formatter: (v: number) => fmt(v, 'pkr_mn', { compact: true }) }, splitNumber: 4 },
-    tooltip: {
-      ...tooltipBase(palette), trigger: 'axis', axisPointer: { type: 'shadow' },
-      formatter: (ps: unknown) => {
-        const i = (ps as { dataIndex: number }[])[0].dataIndex;
-        return tipHTML(palette, periodLabel(shown[i]), `${bundle.metric(metric).label}${annual && !calendar ? " · each company's own fiscal year" : ''}`, comps.map((c) => ({ label: c.ticker, color: c.color, value: fmt(bundle.value(c.ticker, shown[i], metric), 'pkr_mn', { currency: true }) })), src);
-      },
-    },
-    series: comps.map((c) => ({
-      type: 'bar' as const, name: c.ticker, barMaxWidth: 16,
-      data: shown.map((y) => { const v = bundle.value(c.ticker, y, metric); return v === null ? null : { value: v, itemStyle: { color: v < 0 ? palette.neg : c.color, borderRadius: v < 0 ? [0, 0, 2, 2] : [2, 2, 0, 0] } }; }),
-      itemStyle: { color: c.color },
-    })),
+  const groupedFlow = (metric: string) => (width: number) => groupedColumns(palette, {
+    periods: shown,
+    companies: comps.map((c) => ({ ticker: c.ticker, color: c.color, values: shown.map((y) => bundle.value(c.ticker, y, metric)) })),
+    subtitle: `${bundle.metric(metric).label}${annual && !calendar ? " · each company's own fiscal year" : ''}`,
+    width,
   });
 
   const lineMetrics = h2h.lines.filter((x) => bundle.has(x));
@@ -143,7 +130,7 @@ export default function Compare() {
                 titleText={title}
                 subtitle={`${def.label}, PKR, by ${per}`}
                 downloadName={`compare_${picked.join('_')}_${metric}_${basis}`}
-                legend={{ show: 'always', items: comps.map((c) => ({ label: c.ticker, color: c.color })) }}
+                legend={{ show: 'always', items: key }}
                 chart={(ref, narrow) => <EChart ref={ref} option={groupedFlow(metric)} height={narrow ? 240 : 280} ariaLabel={title} />}
                 table={{
                   rows: [...shown].reverse(),
@@ -171,11 +158,10 @@ export default function Compare() {
                 title={title}
                 titleText={title}
                 subtitle={`${def.label} · ${UNIT_LABEL[def.unit] || def.unit} · gaps are loss years (not meaningful) or missing data`}
-                usesPrices={def.group === 'valuation'}
                 downloadName={`compare_${picked.join('_')}_${metric}_${basis}`}
-                legend={{ show: 'phone', items: comps.map((c) => ({ label: c.ticker, color: c.color })) }}
+                legend={{ show: 'phone', items: key }}
                 chart={(ref, narrow) => (
-                  <EChart ref={ref} option={linesOverTime(palette, { unit: def.unit, periods: ys, series: comps.map((c) => ({ name: c.ticker, color: c.color, points: ys.map((y) => ({ p: y, ...bundle.cell(c.ticker, y, metric) })) })), source: src, endLabels: !narrow, yMin: def.unit === 'x' ? 0 : undefined })} height={narrow ? 220 : 250} ariaLabel={title} />
+                  <EChart ref={ref} option={linesOverTime(palette, { unit: def.unit, periods: ys, series: comps.map((c) => ({ name: c.ticker, color: c.color, points: ys.map((y) => ({ p: y, ...bundle.cell(c.ticker, y, metric) })) })), endLabels: !narrow, yMin: def.unit === 'x' ? 0 : undefined })} height={narrow ? 220 : 250} ariaLabel={title} />
                 )}
                 table={{
                   rows: [...ys].reverse(),
@@ -190,16 +176,15 @@ export default function Compare() {
           })}
         </div>
 
-        <SectionHeading title="Ratios side by side" lead={`Latest complete quarter (${periodLabel(dotPeriod)}). Each row is scaled to the companies shown, so read the labels for the actual values.`} />
+        <SectionHeading title="Ratios side by side" lead={`Each row is scaled to the companies shown, so read the labels for the actual values.`} />
         <Panel
           title={roeWinner ? `${roeWinner.ticker} leads on returns; ${cheapest?.ticker ?? '—'} is the cheapest` : 'Ratios side by side'}
           titleText={roeWinner ? `${roeWinner.ticker} leads on returns; ${cheapest?.ticker ?? '—'} is the cheapest` : 'Ratios side by side'}
           subtitle={`${periodLabel(dotPeriod)} · one dot per company, one row per ratio`}
-          usesPrices
           downloadName={`compare_${picked.join('_')}_ratios_${dotPeriod}`}
-          legend={{ show: 'always', items: comps.map((c) => ({ label: c.ticker, color: c.color })) }}
+          legend={{ show: 'always', items: key }}
           chart={(ref) => (
-            <EChart ref={ref} option={dotPlot(palette, { metrics: dotMetrics, companies: comps.map((c) => ({ ticker: c.ticker, color: c.color, values: Object.fromEntries(dotMetrics.map((d) => [d.id, bundle.value(c.ticker, dotPeriod, d.id)])) })), periodText: periodLabel(dotPeriod), source: src })} height={dotMetrics.length * 54 + 40} ariaLabel="Ratios side by side" />
+            <EChart ref={ref} option={dotPlot(palette, { metrics: dotMetrics, companies: comps.map((c) => ({ ticker: c.ticker, color: c.color, values: Object.fromEntries(dotMetrics.map((d) => [d.id, bundle.value(c.ticker, dotPeriod, d.id)])) })), periodText: periodLabel(dotPeriod) })} height={dotMetrics.length * 54 + 40} ariaLabel="Ratios side by side" />
           )}
           table={{
             rows: dotMetrics,
@@ -218,7 +203,6 @@ export default function Compare() {
               })),
             ],
           }}
-          notes="In the table, the best value in each row is bold (lowest for valuation, highest otherwise)."
         />
         <Disclaimer />
       </div>
@@ -227,8 +211,9 @@ export default function Compare() {
 }
 
 type PR = '1Y' | '3Y' | '5Y';
+const iso = (day: number) => fmtDate(new Date(day * 86400000).toISOString());
 function RebasedPanel({ comps, missing }: { comps: { ticker: string; color: string }[]; missing: string[] }) {
-  const { bundle, slug } = useSector();
+  const { slug } = useSector();
   const { palette } = useTheme();
   const all = comps.map((c) => use(loadPrices(slug, c.ticker)));
   const [range, setRange] = useState<PR>('1Y');
@@ -242,13 +227,11 @@ function RebasedPanel({ comps, missing }: { comps: { ticker: string; color: stri
     <Panel
       title={title}
       titleText={title}
-      subtitle={`Adjusted share price rebased to 100 at the start of the range · to ${fmtDate(bundle.meta.asOf.prices)}`}
-      usesPrices
+      subtitle={`Adjusted share price, ${iso(start)} = 100 · to ${iso(end)}${missing.length ? ` · no price history for ${missing.join(', ')}` : ''}`}
       downloadName={`compare_${comps.map((c) => c.ticker).join('_')}_price_${range}`}
       controls={<Segmented<PR> label="Range" size="sm" value={range} onChange={setRange} options={[{ value: '1Y', label: '1Y' }, { value: '3Y', label: '3Y' }, { value: '5Y', label: '5Y' }]} />}
       legend={{ show: 'phone', items: comps.map((c) => ({ label: c.ticker, color: c.color })) }}
-      chart={(ref, narrow) => <EChart ref={ref} option={rebasedPrices(palette, { series, source: 'Adjusted closing prices', narrow })} height={narrow ? 260 : 320} ariaLabel={title} />}
-      notes={[start > end - days ? 'The range starts later for at least one company because its price history is shorter.' : '', missing.length ? `No price history for ${missing.join(', ')}.` : ''].filter(Boolean).join(' ') || undefined}
+      chart={(ref, narrow) => <EChart ref={ref} option={rebasedPrices(palette, { series, narrow })} height={narrow ? 260 : 320} ariaLabel={title} />}
     />
   );
 }

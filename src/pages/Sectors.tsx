@@ -37,7 +37,7 @@ export default function Sectors() {
         <Panel
           title={live.length > 1 ? 'How the live sectors compare' : `${live[0]?.name ?? 'Sector'} is the first sector live; others join this table as they launch`}
           titleText="Sectors compared"
-          subtitle="Latest complete quarter for each sector · trailing 12 months"
+          subtitle="Trailing 12 months"
           downloadName="sectors_compared"
           tableFirst
           table={{

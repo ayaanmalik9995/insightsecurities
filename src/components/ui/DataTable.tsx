@@ -1,5 +1,7 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
+import { useSector } from '../../lib/sector-context';
 
 export interface Column<R> {
   key: string;
@@ -48,6 +50,9 @@ export function DataTable<R>({ columns, rows, rowKey, caption, initialSort, foot
 
   // Phones: tighter cells so more columns fit beside the frozen first column.
   const pad = dense ? 'px-2.5 py-2 sm:px-3' : 'px-2.5 py-2 sm:px-3.5 sm:py-2.5';
+  // Headings share one baseline: when some have a unit line under them, the others keep an empty one.
+  const units = columns.some((c) => c.sub);
+  const sub = (c: Column<R>) => units && <span className="block text-[10.5px] font-normal text-faint">{c.sub ?? '\u00a0'}</span>;
   return (
     <div className="relative overflow-auto rounded-lg border border-line" style={maxHeight ? { maxHeight } : undefined} tabIndex={0} role="region" aria-label={caption}>
       <table className="data-table w-full border-collapse text-[12.5px] sm:text-[13px]">
@@ -72,18 +77,18 @@ export function DataTable<R>({ columns, rows, rowKey, caption, initialSort, foot
                     <button
                       type="button"
                       onClick={() => setSort((s) => (s?.key === c.key ? { key: c.key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key: c.key, dir: typeof c.sortValue!(rows[0]) === 'string' ? 'asc' : 'desc' }))}
-                      className={`group inline-flex items-end gap-1 text-[12px] leading-tight hover:text-ink ${align === 'right' ? 'flex-row-reverse text-right' : 'text-left'}`}
+                      className={`group relative inline-flex items-end gap-1 text-[12px] leading-tight hover:text-ink ${align === 'right' ? 'text-right' : 'text-left'}`}
                     >
                       <span>
                         {c.header}
-                        {c.sub && <span className="block text-[10.5px] font-normal text-faint">{c.sub}</span>}
+                        {sub(c)}
                       </span>
-                      <Icon aria-hidden className={`mb-0.5 size-3 shrink-0 ${active ? 'text-brand-ink' : 'text-faint opacity-0 group-hover:opacity-100'}`} />
+                      <Icon aria-hidden className={`size-3 shrink-0 ${align === 'right' ? 'absolute bottom-0.5 right-full' : 'mb-0.5'} ${active ? 'text-brand-ink' : 'text-faint opacity-0 group-hover:opacity-100'}`} />
                     </button>
                   ) : (
                     <span className="text-[12px] leading-tight">
                       {c.header}
-                      {c.sub && <span className="block text-[10.5px] font-normal text-faint">{c.sub}</span>}
+                      {sub(c)}
                     </span>
                   )}
                 </th>
@@ -129,15 +134,16 @@ export function DataTable<R>({ columns, rows, rowKey, caption, initialSort, foot
 }
 
 /**
- * Company label for table rows. Wide screens: "TICKER  Full name" on one line.
+ * Company label for table rows; the name opens the company's page. Wide screens: "TICKER  Full name" on one line.
  * Phones: ticker, with the name as a small second line cut off with an ellipsis,
  * so the frozen first column stays narrow and the numbers get the room.
  */
 export function CompanyCell({ ticker, name }: { ticker: string; name: string }) {
+  const { slug } = useSector();
   return (
-    <span className="block" title={name}>
-      <b className="font-semibold text-ink">{ticker}</b>
+    <Link to={`/${slug}/company/${ticker}`} onClick={(e) => e.stopPropagation()} className="group/name block" title={name}>
+      <b className="font-semibold text-ink underline-offset-2 group-hover/name:text-brand-ink group-hover/name:underline">{ticker}</b>
       <span className="block max-w-[7.5rem] truncate text-[11px] leading-tight text-muted sm:ml-2 sm:inline sm:max-w-none sm:text-[13px] sm:leading-normal">{name}</span>
-    </span>
+    </Link>
   );
 }

@@ -105,11 +105,11 @@ export class SectorBundle {
     return this.companies.map((c) => ({ ticker: c.ticker, name: c.name, ...this.cell(c.ticker, period, metric) }));
   }
 
-  /** Sector median of a metric per period (companies with a number only). */
-  medianSeries(metric: string, periods: string[], positiveOnly = false) {
+  /** Sector average of a metric per period (companies with a number only). */
+  averageSeries(metric: string, periods: string[], positiveOnly = false) {
     return periods.map((p) => {
       const xs = this.companies.map((c) => this.value(c.ticker, p, metric)).filter((v): v is number => v !== null && (!positiveOnly || v > 0));
-      return { p, v: median(xs), n: xs.length };
+      return { p, v: average(xs), n: xs.length };
     });
   }
 
@@ -142,12 +142,8 @@ export function comparePeriods(a: string, b: string) {
   return ka - kb;
 }
 
-export function median(xs: number[]): number | null {
-  if (!xs.length) return null;
-  const s = [...xs].sort((a, b) => a - b);
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-}
+/** Simple average. */
+export const average = (xs: number[]): number | null => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
 // ------------------------------------------------------------ caching loaders (for React `use`)
 const cache = new Map<string, Promise<unknown>>();

@@ -9,7 +9,7 @@ import { useInstall } from '../../lib/install';
 
 export const SECTIONS = [
   { to: '', label: 'Overview', blurb: 'The sector story: profits, margins and league tables', Icon: LayoutDashboard, end: true },
-  { to: 'valuation', label: 'Valuation', blurb: 'Who looks cheap, and the full comparison table', Icon: Scale },
+  { to: 'valuation', label: 'Valuation', blurb: 'What looks cheap, and the full comparison table', Icon: Scale },
   { to: 'compare', label: 'Compare', blurb: 'Put two to four companies side by side', Icon: GitCompareArrows },
   { to: 'methodology', label: 'Methodology', blurb: 'How each figure is calculated, and data dates', Icon: BookOpen },
 ];

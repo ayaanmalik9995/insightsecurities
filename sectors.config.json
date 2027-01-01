@@ -14,14 +14,14 @@
       "aggregates": [
         {
           "id": "revenue_ttm",
-          "label": "Combined revenue",
+          "label": "Total Revenue(TTM)",
           "unit": "pkr_mn",
           "type": "sum",
           "metric": "ttm_net_sales"
         },
         {
           "id": "profit_ttm",
-          "label": "Combined net profit",
+          "label": "Total Net Profit(TTM)",
           "unit": "pkr_mn",
           "type": "sum",
           "metric": "ttm_net_profit"
@@ -95,18 +95,18 @@
           "denAverageLag": 4
         },
         {
-          "id": "pe_median",
-          "label": "Median P/E (TTM)",
+          "id": "pe_average",
+          "label": "Average P/E (TTM)",
           "unit": "x",
-          "type": "median",
+          "type": "average",
           "metric": "pe_ttm",
           "positiveOnly": true
         },
         {
-          "id": "pb_median",
-          "label": "Median P/B",
+          "id": "pb_average",
+          "label": "Average P/B",
           "unit": "x",
-          "type": "median",
+          "type": "average",
           "metric": "pb",
           "positiveOnly": true
         },
@@ -122,7 +122,7 @@
         "revenue_ttm",
         "profit_ttm",
         "revenue_growth_ttm",
-        "pe_median",
+        "pe_average",
         "roe_ttm"
       ],
       "trend": {
@@ -135,10 +135,10 @@
         ]
       },
       "leagueTables": [
-        "ttm_revenue_growth",
-        "net_margin",
-        "roe_ttm",
-        "ttm_net_profit_growth"
+        { "label": "Revenue growth", "ttm": "ttm_revenue_growth", "quarter": "revenue_growth_qoq" },
+        { "label": "Profit growth", "ttm": "ttm_net_profit_growth", "quarter": "net_profit_growth_qoq" },
+        { "label": "Gross margin", "ttm": "gross_margin_ttm", "quarter": "gross_margin" },
+        { "label": "Net margin", "ttm": "net_margin_ttm", "quarter": "net_margin" }
       ],
       "valuationMap": {
         "x": "roe_ttm",
@@ -147,15 +147,13 @@
       },
       "headline": {
         "profit": "profit_ttm",
-        "valuation": "pe_median"
+        "valuation": "pe_average"
       },
       "compare": {
         "annual": [
           "pe",
           "ps",
           "pb",
-          "rank:pe",
-          "rank:pb",
           "roe",
           "gross_margin",
           "operating_margin",
@@ -167,18 +165,16 @@
           "pe_ttm",
           "ps_ttm",
           "pb",
-          "rank:pe_ttm",
-          "rank:pb",
           "roe_ttm",
-          "gross_margin",
-          "operating_margin",
-          "net_margin",
+          "gross_margin_ttm",
+          "operating_margin_ttm",
+          "net_margin_ttm",
+          "ttm_revenue_growth",
           "revenue_growth_qoq",
           "revenue_growth_yoy",
-          "ttm_revenue_growth",
+          "ttm_net_profit_growth",
           "net_profit_growth_qoq",
-          "net_profit_growth_yoy",
-          "ttm_net_profit_growth"
+          "net_profit_growth_yoy"
         ]
       },
       "companyCharts": {
@@ -265,14 +261,14 @@
       "aggregates": [
         {
           "id": "revenue_ttm",
-          "label": "Combined revenue",
+          "label": "Total Revenue(TTM)",
           "unit": "pkr_mn",
           "type": "sum",
           "metric": "ttm_net_sales"
         },
         {
           "id": "profit_ttm",
-          "label": "Combined net profit",
+          "label": "Total Net Profit(TTM)",
           "unit": "pkr_mn",
           "type": "sum",
           "metric": "ttm_net_profit"
@@ -346,18 +342,18 @@
           "denAverageLag": 4
         },
         {
-          "id": "pe_median",
-          "label": "Median P/E (TTM)",
+          "id": "pe_average",
+          "label": "Average P/E (TTM)",
           "unit": "x",
-          "type": "median",
+          "type": "average",
           "metric": "pe_ttm",
           "positiveOnly": true
         },
         {
-          "id": "pb_median",
-          "label": "Median P/B",
+          "id": "pb_average",
+          "label": "Average P/B",
           "unit": "x",
-          "type": "median",
+          "type": "average",
           "metric": "pb",
           "positiveOnly": true
         },
@@ -373,7 +369,7 @@
         "revenue_ttm",
         "profit_ttm",
         "revenue_growth_ttm",
-        "pe_median",
+        "pe_average",
         "roe_ttm"
       ],
       "trend": {
@@ -386,10 +382,10 @@
         ]
       },
       "leagueTables": [
-        "ttm_revenue_growth",
-        "net_margin",
-        "roe_ttm",
-        "ttm_net_profit_growth"
+        { "label": "Revenue growth", "ttm": "ttm_revenue_growth", "quarter": "revenue_growth_qoq" },
+        { "label": "Profit growth", "ttm": "ttm_net_profit_growth", "quarter": "net_profit_growth_qoq" },
+        { "label": "Gross margin", "ttm": "gross_margin_ttm", "quarter": "gross_margin" },
+        { "label": "Net margin", "ttm": "net_margin_ttm", "quarter": "net_margin" }
       ],
       "valuationMap": {
         "x": "roe_ttm",
@@ -398,15 +394,13 @@
       },
       "headline": {
         "profit": "profit_ttm",
-        "valuation": "pe_median"
+        "valuation": "pe_average"
       },
       "compare": {
         "annual": [
           "pe",
           "ps",
           "pb",
-          "rank:pe",
-          "rank:pb",
           "roe",
           "gross_margin",
           "operating_margin",
@@ -418,18 +412,16 @@
           "pe_ttm",
           "ps_ttm",
           "pb",
-          "rank:pe_ttm",
-          "rank:pb",
           "roe_ttm",
-          "gross_margin",
-          "operating_margin",
-          "net_margin",
+          "gross_margin_ttm",
+          "operating_margin_ttm",
+          "net_margin_ttm",
+          "ttm_revenue_growth",
           "revenue_growth_qoq",
           "revenue_growth_yoy",
-          "ttm_revenue_growth",
+          "ttm_net_profit_growth",
           "net_profit_growth_qoq",
-          "net_profit_growth_yoy",
-          "ttm_net_profit_growth"
+          "net_profit_growth_yoy"
         ]
       },
       "companyCharts": {

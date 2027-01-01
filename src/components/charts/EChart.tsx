@@ -1,4 +1,4 @@
-import { createContext, forwardRef, useContext, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { createContext, forwardRef, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { ECharts } from 'echarts/core';
 import type { EChartsOption } from './echarts';
 import { useTheme } from '../../lib/theme';
@@ -15,7 +15,10 @@ export const loadChartEngine = () => (engine ??= import('./echarts'));
 export const StillChart = createContext(false);
 
 interface Props {
-  option: EChartsOption;
+  /** The chart, or a function of its width for charts whose labels depend on the room they have. */
+  option: EChartsOption | ((width: number) => EChartsOption);
+  /** Narrowest the chart may get (px); on smaller screens it scrolls sideways, starting at the latest date. */
+  minWidth?: number;
   height: number | string;
   /** Short description read by screen readers. */
   ariaLabel: string;
@@ -29,12 +32,15 @@ interface Props {
  * Canvas chart that animates in once, the first time it scrolls into view, and
  * morphs quickly (250ms) when its data changes. Honors reduced motion.
  */
-export const EChart = forwardRef<EChartHandle, Props>(function EChart({ option, height, ariaLabel, onEvents, className, replace = true }, ref) {
+export const EChart = forwardRef<EChartHandle, Props>(function EChart({ option, height, ariaLabel, onEvents, className, replace = true, minWidth }, ref) {
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<ECharts | null>(null);
   const still = useContext(StillChart);
   const [seen, setSeen] = useState(still);
   const [ready, setReady] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const drawn = useMemo(() => (typeof option === 'function' ? (width ? option(width) : null) : option), [option, width]);
   const { reducedMotion, palette } = useTheme();
 
   useImperativeHandle(ref, () => ({ instance: () => chart.current }), []);
@@ -63,8 +69,10 @@ export const EChart = forwardRef<EChartHandle, Props>(function EChart({ option, 
       if (disposed || !el.current) return;
       const c = echarts.init(el.current, undefined, { renderer: 'canvas' });
       chart.current = c;
-      ro = new ResizeObserver(() => c.resize({ animation: { duration: 0 } }));
-      ro.observe(el.current);
+      const host = el.current;
+      ro = new ResizeObserver(() => { c.resize({ animation: { duration: 0 } }); setWidth(host.clientWidth); });
+      ro.observe(host);
+      setWidth(host.clientWidth);
       setReady(true);
     });
     return () => { disposed = true; ro?.disconnect(); chart.current?.dispose(); chart.current = null; setReady(false); };
@@ -72,7 +80,7 @@ export const EChart = forwardRef<EChartHandle, Props>(function EChart({ option, 
 
   useEffect(() => {
     const c = chart.current;
-    if (!c) return;
+    if (!c || !drawn) return;
     const first = !c.getOption();
     const base: EChartsOption = {
       animation: !reducedMotion && !still,
@@ -82,12 +90,12 @@ export const EChart = forwardRef<EChartHandle, Props>(function EChart({ option, 
       animationEasingUpdate: 'cubicOut',
       textStyle: { fontFamily: palette.font, color: palette.muted },
       aria: { enabled: true, label: { description: ariaLabel } },
-      ...option,
+      ...drawn,
     };
     // New data (a filter or range change) clears any pinned pop-up first.
     c.dispatchAction({ type: 'hideTip' });
     c.setOption(base, { notMerge: replace, lazyUpdate: false });
-  }, [option, ready, reducedMotion, still, palette, ariaLabel, replace]);
+  }, [drawn, ready, reducedMotion, still, palette, ariaLabel, replace]);
 
   /*
    * Phones have no hover, so a tap "pins" a chart's pop-up. Close it the way people expect:
@@ -136,6 +144,9 @@ export const EChart = forwardRef<EChartHandle, Props>(function EChart({ option, 
     };
   }, [ready]);
 
+  // Long histories open at their latest end.
+  useEffect(() => { if (minWidth && scroller.current) scroller.current.scrollLeft = scroller.current.scrollWidth; }, [minWidth, width]);
+
   useEffect(() => {
     const c = chart.current;
     if (!c || !onEvents) return;
@@ -144,8 +155,8 @@ export const EChart = forwardRef<EChartHandle, Props>(function EChart({ option, 
   }, [onEvents, ready]);
 
   return (
-    <div className={className} style={{ height, width: '100%', position: 'relative' }}>
-      <div ref={el} role="img" aria-label={ariaLabel} style={{ height: '100%', width: '100%' }} />
+    <div ref={scroller} className={className} style={{ height, width: '100%', position: 'relative', overflowX: minWidth ? 'auto' : undefined, overflowY: minWidth ? 'hidden' : undefined }}>
+      <div ref={el} role="img" aria-label={ariaLabel} style={{ height: '100%', width: '100%', minWidth }} />
       {!ready && <div className="skeleton absolute inset-0 opacity-60" aria-hidden />}
     </div>
   );

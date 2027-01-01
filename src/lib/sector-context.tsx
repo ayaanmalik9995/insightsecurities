@@ -23,13 +23,8 @@ export function useSector() {
   return c;
 }
 
-/** "Source: Insight Securities research (PSX_Pharma_Model.xlsx) · Financials to 30 Sep 2026 · Prices to 10 Nov 2026" */
-export function sourceLine(b: SectorBundle, opts: { prices?: boolean; financials?: boolean } = { prices: true, financials: true }) {
-  const parts = ['Source: Insight Securities research, company financial statements'];
-  if (opts.financials !== false) parts.push(`financials to ${fmtDate(b.meta.asOf.financials)}`);
-  if (opts.prices) parts.push(`prices to ${fmtDate(b.meta.asOf.prices)}`);
-  return parts.join(' · ');
-}
+/** Printed under every chart and table, and on every saved picture. */
+export const SOURCE = 'Source: Company Accounts, Insight Research';
 
 /** In plain words: which price or market cap the multiples of a period use. */
 export function valuationBasis(m: SectorMeta, period: string): string {

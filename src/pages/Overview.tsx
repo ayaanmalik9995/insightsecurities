@@ -4,9 +4,8 @@ import { ArrowRight } from 'lucide-react';
 import { CompanyCell } from '../components/ui/DataTable';
 import { useSector } from '../lib/sector-context';
 import { useTheme } from '../lib/theme';
-import { fmt, fmtChange, fmtDate } from '../lib/format';
-import { fiscalQuarter, periodLabel, periodMonth, qShift } from '../lib/periods';
-import { comparePeriods } from '../lib/data';
+import { fmt, fmtCell, fmtChange, fmtDate, STATUS_HELP } from '../lib/format';
+import { periodLabel, periodMonth, qShift } from '../lib/periods';
 import { track } from '../lib/analytics';
 import type { Aggregate, HeroImage } from '../lib/types';
 import { EChart } from '../components/charts/EChart';
@@ -20,9 +19,6 @@ import { ShareButton } from '../components/ui/ShareButton';
 type Range = '12q' | '20q' | 'all';
 const RANGE_N: Record<Range, number> = { '12q': 12, '20q': 20, all: Infinity };
 const RANGE_YEARS: Record<Range, number> = { '12q': 3, '20q': 5, all: Infinity };
-
-/** Lower-case a label for mid-sentence use, keeping acronyms such as ROE and P/E. */
-const lowerLabel = (l: string) => l.split(' ').map((w) => (/[A-Z].*[A-Z/]/.test(w) ? w : w.toLowerCase())).join(' ');
 
 const pointAt = (a: Aggregate | null, p: string | null) => (a && p ? a.points.find((x) => x.p === p) ?? null : null);
 const latestPoint = (a: Aggregate | null) => pointAt(a, a?.latest ?? null);
@@ -40,9 +36,10 @@ export default function Overview() {
   const nav = useNavigate();
   const m = bundle.meta;
   const cfg = m.config;
-  const [range, setRange] = useState<Range>('12q');
+  const [picked, setRange] = useState<Range>('12q');
   const [basis, setBasis] = useState<Basis>('quarterly');
   const annual = basis === 'annual';
+  const range = annual && picked === '12q' ? '20q' : picked; // three bars say little, so full years start at five
   const yearWord = m.yearType === 'calendar' ? 'calendar year' : 'fiscal year';
 
   useEffect(() => { document.title = `${m.name} sector insights | Insight Securities`; }, [m.name]);
@@ -68,21 +65,14 @@ export default function Overview() {
     if (vp && vp.v !== null && val) {
       const metricName = bundle.metric(val.metric ?? '').label.replace(' (TTM)', '');
       deck = vPrev?.v
-        ? `The sector's median ${metricName} ${vp.v < vPrev.v ? 'fell' : vp.v > vPrev.v ? 'rose' : 'held'} from ${fmt(vPrev.v, val.unit)} to ${fmt(vp.v, val.unit)} over the same year`
-        : `The sector's median ${metricName} is ${fmt(vp.v, val.unit)}`;
+        ? `The sector's average ${metricName} ${vp.v < vPrev.v ? 'fell' : vp.v > vPrev.v ? 'rose' : 'held'} from ${fmt(vPrev.v, val.unit)} to ${fmt(vp.v, val.unit)} YoY`
+        : `The sector's average ${metricName} is ${fmt(vp.v, val.unit)}`;
       const roe = bundle.aggregate('roe_ttm');
       const rr = latestPoint(roe);
       deck += rr?.v ? `, while return on equity across the sector stood at ${fmt(rr.v, 'pct')}.` : '.';
     }
     return { title, deck };
   }, [bundle, cfg, m.shortName]);
-
-  const fyMix = useMemo(() => {
-    const counts = new Map<number, number>();
-    for (const c of bundle.companies) counts.set(c.fyEndMonth, (counts.get(c.fyEndMonth) ?? 0) + 1);
-    const names: Record<number, string> = { 3: 'March', 6: 'June', 9: 'September', 12: 'December' };
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([mo, n]) => `${n} ${names[mo] ?? mo}`).join(' · ');
-  }, [bundle.companies]);
 
   // ---------- trend series
   const trendPoints = (id: string) => {
@@ -100,28 +90,23 @@ export default function Overview() {
   const proAgg = bundle.aggregate(cfg.trend?.profit ?? '');
   const revPts = trendPoints(cfg.trend?.revenue ?? '');
   const proPts = trendPoints(cfg.trend?.profit ?? '');
-  const allPts = (annual ? revAgg?.annual : revAgg?.points) ?? [];
-  const maxCos = Math.max(0, ...allPts.map((c) => c.n));
-  const fullFrom = allPts.find((c) => c.n === maxCos)?.p;
-  const coverageNote = fullFrom && revPts.length && comparePeriods(revPts[0].p, fullFrom) < 0
-    ? `Totals before ${periodLabel(fullFrom)} cover fewer companies (${revPts[0].n} at the start of this range) because some listed later or have a shorter history. Year-on-year changes compare the same companies in both periods.`
-    : 'Year-on-year changes compare the same companies in both periods.';
-
-  const makeCols = (a: Aggregate | null, pts: typeof revPts, name: string) =>
+  const many = revPts.length > 24; // a long run of quarters gets the full width of the page
+  const barsMin = revPts.length > 16 ? revPts.length * 12 + 62 : undefined;
+  const makeCols = (a: Aggregate | null, pts: typeof revPts, name: string) => (width: number) =>
     columnsOverTime(palette, {
       name,
       unit: 'pkr_mn',
       highlightLast: true,
-      source: `${pts.at(-1)?.n ?? ''} companies · financials to ${fmtDate(m.asOf.financials)}`,
+      width,
       points: pts.map((x) => ({ p: x.p, v: x.v, yoy: x.yoy, yoyKind: a?.yoyKind, subtitle: annual ? `${x.n} of ${x.of} companies with a full year` : `${x.n} of ${x.of} companies reporting` })),
     });
 
   const lastRev = revPts.at(-1), lastPro = proPts.at(-1);
   const revTitle = lastRev && lastRev.yoy !== null
-    ? `${annual ? 'Annual' : 'Quarterly'} revenue reached ${fmt(lastRev.v, 'pkr_mn', { compact: true, currency: true })} in ${periodLabel(lastRev.p)}, ${fmtChange(lastRev.yoy, 'pct')} on a year earlier`
+    ? `${annual ? 'Annual' : 'Quarterly'} revenue reached ${fmt(lastRev.v, 'pkr_mn', { compact: true, currency: true })} in ${periodLabel(lastRev.p)}, ${fmtChange(lastRev.yoy, 'pct')} YoY`
     : `Sector revenue by ${annual ? 'year' : 'quarter'}`;
   const proTitle = lastPro && lastPro.yoy !== null
-    ? `Net profit ${lastPro.yoy >= 0 ? 'grew' : 'fell'} ${fmt(Math.abs(lastPro.yoy), 'pct')} to ${fmt(lastPro.v, 'pkr_mn', { compact: true, currency: true })} in ${annual ? periodLabel(lastPro.p) : 'the quarter'}`
+    ? `Net profit ${lastPro.yoy >= 0 ? 'grew' : 'fell'} ${fmt(Math.abs(lastPro.yoy), 'pct')} YoY to ${fmt(lastPro.v, 'pkr_mn', { compact: true, currency: true })} in ${annual ? periodLabel(lastPro.p) : 'the quarter'}`
     : `Sector net profit by ${annual ? 'year' : 'quarter'}`;
   const periodHead = annual ? 'Year' : 'Quarter';
 
@@ -140,7 +125,7 @@ export default function Overview() {
   const net = marginSeries.find((s) => /net/i.test(s.name)) ?? marginSeries.at(-1);
   const netLast = net?.points.at(-1);
   const marginTitle = net && netLast && netLast.yoy !== null && netLast.yoy !== undefined
-    ? `${net.name} ${netLast.yoy >= 0 ? 'widened' : 'narrowed'} ${(Math.abs(netLast.yoy) * 100).toFixed(1)} percentage points in a year, to ${fmt(netLast.v, 'pct')}`
+    ? `${net.name} ${netLast.yoy >= 0 ? 'widened' : 'narrowed'} ${(Math.abs(netLast.yoy) * 100).toFixed(1)} percentage points YoY, to ${fmt(netLast.v, 'pct')}`
     : 'Sector margins over time';
 
   return (
@@ -155,7 +140,7 @@ export default function Overview() {
             {/* Phones: two even rows (primary + share icon, then browse). Wider: one row. */}
             <div className="mt-7 grid grid-cols-[1fr_auto] gap-2 sm:flex sm:flex-wrap">
               <Link to={`/${slug}/valuation`} className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-white px-5 text-[14px] font-semibold text-brand-deep transition-transform duration-150 hover:bg-white/90 active:scale-[0.97]">
-                Who looks cheap? <ArrowRight aria-hidden className="size-4" />
+                What looks cheap? <ArrowRight aria-hidden className="size-4" />
               </Link>
               <ShareButton tone="deep" compactOnPhone className="sm:order-last" item={`${slug}_overview`} text={`${head.title}. Insight Securities sector insights:`} />
               <Link to={`/${slug}/companies`} className="col-span-2 inline-flex h-10 items-center justify-center rounded-full border border-on-deep-line px-5 text-[14px] font-semibold text-on-deep transition-colors hover:bg-white/5">
@@ -166,9 +151,7 @@ export default function Overview() {
             {[
               ['Companies covered', `${bundle.companies.length} PSX-listed`],
               ['Results to', `${periodLabel(m.asOf.financialsPeriod)} (${fmtDate(m.asOf.financials)})`],
-              ['Balance sheets to', fmtDate(m.asOf.balanceSheet)],
               ['Prices to', fmtDate(m.asOf.prices)],
-              ['Fiscal year-ends', fyMix],
             ].map(([k, v]) => (
               <div key={k}>
                 <dt className="text-on-deep-muted">{k}</dt>
@@ -198,7 +181,7 @@ export default function Overview() {
                 </p>
                 <p className="mt-2 flex flex-wrap items-center gap-x-1.5 text-[11.5px] text-muted">
                   <Delta text={fmtChange(pt.yoy, a.yoyKind)} tone={t} size="xs" />
-                  <span>vs a year earlier</span>
+                  <span>YoY</span>
                 </p>
                 <div className="mt-3 h-9" aria-hidden>
                   <EChart option={sparkline(palette, spark, t === 'neg' ? palette.neg : palette.brand)} height={36} ariaLabel={`${a.label} trend, last 12 quarters`} />
@@ -221,30 +204,30 @@ export default function Overview() {
                 label="Range"
                 value={range}
                 onChange={(v) => { setRange(v); track('insights_period_change', { sector: slug, view: 'trend', period: v }); }}
-                options={[{ value: '12q', label: '3 years' }, { value: '20q', label: '5 years' }, { value: 'all', label: 'All' }]}
+                options={[...(annual ? [] : [{ value: '12q' as const, label: '3 years' }]), { value: '20q', label: '5 years' }, { value: 'all', label: 'All' }]}
               />
             </div>
           }
         />
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className={`grid gap-5 ${many ? '' : 'lg:grid-cols-2'}`}>
           <Panel
             id="sector-revenue"
             title={revTitle}
             titleText={revTitle}
             subtitle={`Net sales, PKR, by ${annual ? `${yearWord} · ${revPts.length} years` : `calendar quarter · ${revPts.length} quarters`}`}
             downloadName={`${slug}_sector_revenue_${basis}`}
-            chart={(ref, narrow) => <EChart ref={ref} option={makeCols(revAgg, revPts, 'Sector revenue')} height={narrow ? 240 : 290} ariaLabel={revTitle} />}
+            imageWidth={many ? 1000 : undefined}
+            chart={(ref, narrow) => <EChart ref={ref} option={makeCols(revAgg, revPts, 'Sector revenue')} minWidth={barsMin} height={narrow ? 250 : 300} ariaLabel={revTitle} />}
             table={{
               rows: [...revPts].reverse(),
               rowKey: (r) => r.p,
               columns: [
                 { key: 'p', header: periodHead, align: 'left', sticky: true, render: (r) => periodLabel(r.p), sortValue: (r) => r.p },
                 { key: 'v', header: 'Revenue', sub: 'PKR mn', render: (r) => fmt(r.v, 'pkr_mn'), sortValue: (r) => r.v },
-                { key: 'yoy', header: 'vs year earlier', sub: '%', render: (r) => <Delta text={fmtChange(r.yoy, 'pct')} tone={tone(r.yoy)} />, sortValue: (r) => r.yoy },
+                { key: 'yoy', header: 'YoY', sub: '%', render: (r) => <Delta text={fmtChange(r.yoy, 'pct')} tone={tone(r.yoy)} />, sortValue: (r) => r.yoy },
                 { key: 'n', header: 'Companies', render: (r) => `${r.n} of ${r.of}`, sortValue: (r) => r.n },
               ],
             }}
-            notes={coverageNote}
           />
           <Panel
             id="sector-profit"
@@ -252,18 +235,18 @@ export default function Overview() {
             titleText={proTitle}
             subtitle={`Net profit attributable to owners, PKR, by ${annual ? yearWord : 'calendar quarter'} · losses shown below zero`}
             downloadName={`${slug}_sector_profit_${basis}`}
-            chart={(ref, narrow) => <EChart ref={ref} option={makeCols(proAgg, proPts, 'Sector net profit')} height={narrow ? 240 : 290} ariaLabel={proTitle} />}
+            imageWidth={many ? 1000 : undefined}
+            chart={(ref, narrow) => <EChart ref={ref} option={makeCols(proAgg, proPts, 'Sector net profit')} minWidth={barsMin} height={narrow ? 250 : 300} ariaLabel={proTitle} />}
             table={{
               rows: [...proPts].reverse(),
               rowKey: (r) => r.p,
               columns: [
                 { key: 'p', header: periodHead, align: 'left', sticky: true, render: (r) => periodLabel(r.p), sortValue: (r) => r.p },
                 { key: 'v', header: 'Net profit', sub: 'PKR mn', render: (r) => fmt(r.v, 'pkr_mn'), sortValue: (r) => r.v },
-                { key: 'yoy', header: 'vs year earlier', sub: '%', render: (r) => <Delta text={fmtChange(r.yoy, 'pct')} tone={tone(r.yoy)} />, sortValue: (r) => r.yoy },
+                { key: 'yoy', header: 'YoY', sub: '%', render: (r) => <Delta text={fmtChange(r.yoy, 'pct')} tone={tone(r.yoy)} />, sortValue: (r) => r.yoy },
                 { key: 'n', header: 'Companies', render: (r) => `${r.n} of ${r.of}`, sortValue: (r) => r.n },
               ],
             }}
-            notes={annual ? undefined : 'A single large write-off can swing a quarter; the 12-month figures in the cards above smooth this out.'}
           />
         </div>
 
@@ -274,11 +257,11 @@ export default function Overview() {
             titleText={marginTitle}
             subtitle={`Sector gross, operating and net margin, ${annual ? `by ${yearWord}` : 'trailing 12 months'} · sum of profits ÷ sum of sales`}
             downloadName={`${slug}_sector_margins_${basis}`}
-            legend={{ show: 'phone', items: marginSeries.map((s) => ({ label: s.name, color: s.color })) }}
+            legend={{ show: 'phone', items: marginSeries.map((s) => ({ label: narrow ? `${s.name} ${fmt(s.points.at(-1)?.v ?? null, 'pct')}` : s.name, color: s.color })) }}
             chart={(ref, narrow) => (
               <EChart
                 ref={ref}
-                option={linesOverTime(palette, { unit: 'pct', periods: marginPeriods, series: marginSeries, source: `${annual ? 'Full years' : 'Trailing 12 months'} · financials to ${fmtDate(m.asOf.financials)}`, endLabels: true, narrow })}
+                option={linesOverTime(palette, { unit: 'pct', periods: marginPeriods, series: marginSeries, endLabels: true, narrow })}
                 height={narrow ? 260 : 320}
                 ariaLabel={marginTitle}
               />
@@ -297,12 +280,10 @@ export default function Overview() {
                 })),
               ],
             }}
-            notes={narrow ? marginSeries.map((s) => `${s.name}: ${fmt(s.points.at(-1)?.v ?? null, 'pct')}`).join(' · ') : undefined}
           />
         </div>
 
         <LeagueTables onPick={(t) => nav(`/${slug}/company/${t}`)} />
-        <LatestData />
         <Disclaimer />
       </div>
     </div>
@@ -310,51 +291,58 @@ export default function Overview() {
 }
 
 // ------------------------------------------------------------------ league tables
+/** "TTM" ranks the last 12 months; a quarter ranks that quarter on its own, with growth QoQ. */
 function LeagueTables({ onPick }: { onPick: (ticker: string) => void }) {
   const { bundle, slug } = useSector();
   const { palette } = useTheme();
-  const narrow = useNarrow();
-  const ids = bundle.meta.config.leagueTables.filter((id) => bundle.has(id));
-  const defaultP = bundle.latestCovered('Q', ids) ?? bundle.meta.quarters.at(-1)!;
-  const [period, setPeriod] = useState(defaultP);
-  const options = [...bundle.meta.quarters].reverse().slice(0, 16).map((q) => ({ value: q, label: `${periodLabel(q)}${q === defaultP ? ' (latest complete)' : ''}` }));
-  const onEvents = useMemo(() => ({ click: (e: unknown) => { const name = (e as { name?: string }).name; if (name) onPick(name); } }), [onPick]);
+  const tables = bundle.meta.config.leagueTables.filter((t) => bundle.has(t.ttm) && bundle.has(t.quarter));
+  const [choice, setChoice] = useState('ttm');
+  const ttm = choice === 'ttm';
+  const period = ttm ? bundle.latestCovered('Q', tables.map((t) => t.ttm)) ?? bundle.latestCovered('Q', ['ttm_net_sales']) ?? bundle.meta.quarters.at(-1)! : choice;
+  const options = [{ value: 'ttm', label: 'TTM' }, ...[...bundle.meta.quarters].reverse().slice(0, 16).map((q) => ({ value: q, label: periodLabel(q) }))];
+  const onEvents = useMemo(() => ({
+    click: (e: unknown) => {
+      const { componentType, name, value } = e as { componentType?: string; name?: string; value?: unknown };
+      const ticker = componentType === 'yAxis' ? String(value) : name;
+      if (ticker) onPick(ticker);
+    },
+  }), [onPick]);
 
   return (
     <>
       <SectionHeading
         id="league"
         title="League tables"
-        lead="Who leads the sector on growth, profitability and returns. Click a bar to open the company."
-        action={<Select label="Quarter" value={period} onChange={(v) => { setPeriod(v); track('insights_period_change', { sector: slug, view: 'league', period: v }); }} options={options} />}
+        lead="Who leads the sector on growth and margins. Click a company to open its page."
+        action={<Select label="Period" value={choice} onChange={(v) => { setChoice(v); track('insights_period_change', { sector: slug, view: 'league', period: v }); }} options={options} />}
       />
       <div className="grid gap-5 md:grid-cols-2">
-        {ids.map((id) => {
+        {tables.map((t) => {
+          const id = ttm ? t.ttm : t.quarter;
           const def = bundle.metric(id);
+          const name = `${t.label} (${ttm ? 'TTM' : id.endsWith('_qoq') ? 'QoQ' : periodLabel(period)})`;
           const rows = bundle.cross(period, id).map((r) => ({ ticker: r.ticker, name: r.name, v: r.v, s: r.s }));
           const ok = rows.filter((r) => r.v !== null);
           const sorted = [...ok].sort((a, b) => (def.direction === 'lower' ? a.v! - b.v! : b.v! - a.v!));
-          const med = bundle.medianSeries(id, [period])[0].v;
+          const avg = bundle.averageSeries(id, [period])[0].v;
           const leader = sorted[0];
-          const missing = rows.filter((r) => r.v === null);
-          const title = leader
-            ? `${leader.ticker} leads on ${lowerLabel(def.label.replace(' (TTM)', ''))} at ${fmt(leader.v, def.unit)}`
-            : `${def.label}: no data for ${periodLabel(period)}`;
-          const periodText = `${periodLabel(period)}${id.includes('ttm') ? ', trailing 12 months' : ''}`;
+          const rest = leader ? ` leads on ${t.label.toLowerCase()} at ${fmt(leader.v, def.unit)}${!ttm && id.endsWith('_qoq') ? ' QoQ' : ''}` : `${t.label}: no data for ${periodLabel(period)}`;
+          const title = `${leader?.ticker ?? ''}${rest}`;
+          const periodText = ttm ? `12 months to ${periodMonth(period)}` : periodLabel(period);
           return (
             <Panel
-              key={id}
-              id={`league-${id}`}
-              title={title}
+              key={t.ttm}
+              id={`league-${t.ttm}`}
+              title={<>{leader && <Link to={`/${slug}/company/${leader.ticker}`} className="underline-offset-4 hover:text-brand-ink hover:underline">{leader.ticker}</Link>}{rest}</>}
               titleText={title}
-              subtitle={`${def.label} · ${periodText} · sector median ${fmt(med, def.unit)}`}
+              subtitle={`${t.label}${ttm ? ' (TTM)' : id.endsWith('_qoq') ? ' (QoQ)' : ''} · ${periodText} · sector average ${fmt(avg, def.unit)}`}
               downloadName={`${slug}_${id}_${period}`}
-              chart={(ref, narrow) =>
+              chart={(ref) =>
                 ok.length ? (
                   <EChart
                     ref={ref}
-                    option={rankedBars(palette, { rows, unit: def.unit, direction: def.direction, median: med, source: `Financials to ${fmtDate(bundle.meta.asOf.financials)}`, periodText, metricName: def.label, limit: narrow ? 8 : undefined })}
-                    height={Math.max(220, (narrow ? Math.min(8, ok.length) : ok.length) * 24 + 40)}
+                    option={rankedBars(palette, { rows, unit: def.unit, direction: def.direction, average: avg, periodText, metricName: name })}
+                    height={Math.max(220, ok.length * 26 + 60)}
                     ariaLabel={title}
                     onEvents={onEvents}
                   />
@@ -363,85 +351,19 @@ function LeagueTables({ onPick }: { onPick: (ticker: string) => void }) {
                 )
               }
               table={{
-                rows: sorted,
+                rows: [...sorted, ...rows.filter((r) => r.v === null)],
                 rowKey: (r) => r.ticker,
                 columns: [
-                  { key: 'rank', header: '#', align: 'left', render: (r) => sorted.indexOf(r) + 1 },
+                  { key: 'rank', header: '#', align: 'left', render: (r) => (r.v === null ? '' : sorted.indexOf(r) + 1) },
                   { key: 'ticker', header: 'Company', align: 'left', sticky: true, render: (r) => <CompanyCell ticker={r.ticker} name={r.name} />, sortValue: (r) => r.ticker },
-                  { key: 'v', header: def.label, sub: def.unit === 'pkr_mn' ? 'PKR mn' : def.unit === 'pct' ? '%' : def.unit === 'rs' ? 'Rs' : 'x', render: (r) => fmt(r.v, def.unit), sortValue: (r) => r.v },
+                  { key: 'v', header: name, render: (r) => fmtCell(r, def.unit), title: (r) => STATUS_HELP[r.s] || undefined, sortValue: (r) => r.v },
                 ],
                 onRowClick: (r) => onPick(r.ticker),
               }}
-              notes={missing.length ? `Not shown: ${missing.map((r) => `${r.ticker} (${r.s === 'nobs' ? 'no balance sheet yet' : r.s === 'nm' ? 'not meaningful' : 'n/a'})`).join(', ')}.` : narrow && ok.length > 8 ? `Top 8 of ${ok.length} shown; switch to the table for all.` : undefined}
             />
           );
         })}
       </div>
-    </>
-  );
-}
-
-// ------------------------------------------------------------------ latest data
-function LatestData() {
-  const { bundle, slug } = useSector();
-  const nav = useNavigate();
-  const m = bundle.meta;
-  const rows = [...bundle.companies].sort((a, b) => (b.lastQuarter ?? '').localeCompare(a.lastQuarter ?? '') || a.ticker.localeCompare(b.ticker));
-  const latestQ = m.asOf.financialsPeriod;
-  const reported = rows.filter((c) => c.lastQuarter === latestQ).length;
-  const withBS = rows.filter((c) => c.lastBalanceSheet === latestQ).length;
-  const title = `${reported} of ${rows.length} companies have reported ${periodLabel(latestQ)}; ${withBS} of them with a balance sheet`;
-  const filings = m.filings;
-  return (
-    <>
-      <SectionHeading
-        id="latest"
-        title={filings ? 'Latest filings' : 'Latest results loaded'}
-        lead={filings ? 'Most recent company filings in this sector.' : 'What each company has filed so far, and how fresh its numbers are. Ratios that need a balance sheet show “—” until it is filed.'}
-      />
-      {filings ? (
-        <Panel
-          id="filings"
-          title={`${filings.length} filings, latest on ${fmtDate(filings[0]?.date ?? m.asOf.financials)}`}
-          titleText="Latest filings"
-          subtitle="Company announcements and results"
-          downloadName={`${slug}_latest_filings`}
-          tableFirst
-          table={{
-            rows: filings.slice(0, 30),
-            rowKey: (r) => `${r.ticker}${r.date}${r.title}`,
-            columns: [
-              { key: 'date', header: 'Date', align: 'left', render: (r) => fmtDate(r.date), sortValue: (r) => r.date },
-              { key: 't', header: 'Company', align: 'left', render: (r) => <b className="font-semibold">{r.ticker}</b>, sortValue: (r) => r.ticker },
-              { key: 'title', header: 'Filing', align: 'left', render: (r) => (r.url ? <a className="text-brand-ink underline decoration-line-strong underline-offset-2 hover:decoration-brand" href={r.url} target="_blank" rel="noreferrer">{r.title}</a> : r.title) },
-            ],
-            initialSort: { key: 'date', dir: 'desc' },
-          }}
-        />
-      ) : (
-        <Panel
-          id="latest-data"
-          title={title}
-          titleText={title}
-          subtitle={`Latest quarter loaded per company · financials to ${fmtDate(m.asOf.financials)}`}
-          downloadName={`${slug}_latest_results_loaded`}
-          tableFirst
-          table={{
-            rows,
-            rowKey: (r) => r.ticker,
-            onRowClick: (r) => nav(`/${slug}/company/${r.ticker}`),
-            columns: [
-              { key: 'c', header: 'Company', align: 'left', sticky: true, minWidth: 200, render: (r) => <CompanyCell ticker={r.ticker} name={r.name} />, sortValue: (r) => r.ticker },
-              { key: 'q', header: 'Latest results', align: 'left', render: (r) => (r.lastQuarter ? periodLabel(r.lastQuarter) : '—'), sortValue: (r) => r.lastQuarter },
-              { key: 'fq', header: 'Company’s own period', align: 'left', render: (r) => (r.lastQuarter ? fiscalQuarter(r.lastQuarter, r.fyEndMonth) : '—') },
-              { key: 'bs', header: 'Balance sheet to', align: 'left', render: (r) => (r.lastBalanceSheet ? <span className={r.lastBalanceSheet === r.lastQuarter ? '' : 'text-accent-ink'}>{periodLabel(r.lastBalanceSheet)}</span> : '—'), sortValue: (r) => r.lastBalanceSheet },
-              { key: 'h', header: 'History', render: (r) => `${r.quarters} qtrs`, sortValue: (r) => r.quarters },
-              { key: 'px', header: 'Prices to', align: 'left', render: (r) => (r.price ? fmtDate(r.price.to) : '—'), sortValue: (r) => r.price?.to ?? null },
-            ],
-          }}
-          notes="Company filing dates and links will appear here when the research workbook includes an optional “Filings” sheet."
-        />
-      )}
     </>
   );
 }

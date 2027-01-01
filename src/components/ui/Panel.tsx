@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from 'react-router';
 import { BarChart3, LayoutList, ListOrdered, Table2 } from 'lucide-react';
 import { DownloadButton, Segmented } from './controls';
 import { DataTable, type Column } from './DataTable';
 import { StillChart, type EChartHandle } from '../charts/EChart';
 import { downloadChartJPG, type KeyItem } from '../../lib/download';
-import { useSector, sourceLine } from '../../lib/sector-context';
+import { SOURCE, useSector } from '../../lib/sector-context';
 import { useTheme } from '../../lib/theme';
 import { useNarrow } from '../../lib/useNarrow';
 
@@ -33,15 +34,13 @@ interface Props<R> {
   chart?: (ref: React.RefObject<EChartHandle | null>, narrow: boolean) => ReactNode;
   /** Colour key. `always` when the chart has no labels of its own; `phone` when only the phone version lacks them. */
   legend?: { items: KeyItem[]; show: 'always' | 'phone' };
+  /** Width the JPG is drawn at (px); wider for charts with many bars. */
+  imageWidth?: number;
   /** Who or what the chart is about, printed above the title on the JPG. Defaults to the sector. */
   imageLabel?: string;
   table?: PanelTable<R>;
   /** Show the table by default (table-first panels). */
   tableFirst?: boolean;
-  /** Notes under the body (n/m explanations, clipped values, coverage). */
-  notes?: ReactNode;
-  /** Extra provenance, e.g. "prices" for valuation panels. */
-  usesPrices?: boolean;
   downloadName: string;
   className?: string;
   /** Offer the chart as a JPG. Off for list views, which are not charts. */
@@ -50,8 +49,8 @@ interface Props<R> {
   chartLabel?: 'Chart' | 'Ranked' | 'List';
 }
 
-/** A section card: insight title, controls, chart or table, notes, source line. */
-export function Panel<R>({ id, title, titleText, subtitle, controls, chart, table, tableFirst, notes, usesPrices, downloadName, className = '', allowImage = true, chartLabel = 'Chart', legend, imageLabel }: Props<R>) {
+/** A section card: insight title, controls, chart or table, source line. */
+export function Panel<R>({ id, title, titleText, subtitle, controls, chart, table, tableFirst, downloadName, className = '', allowImage = true, chartLabel = 'Chart', legend, imageLabel, imageWidth = 560 }: Props<R>) {
   const { bundle, slug } = useSector();
   const { palette } = useTheme();
   const narrow = useNarrow();
@@ -59,7 +58,6 @@ export function Panel<R>({ id, title, titleText, subtitle, controls, chart, tabl
   const stillRef = useRef<EChartHandle | null>(null);
   const [saving, setSaving] = useState<(() => void) | null>(null);
   const [view, setView] = useState<'chart' | 'table'>(tableFirst || !chart ? 'table' : 'chart');
-  const src = sourceLine(bundle, { prices: usesPrices, financials: true });
 
   // The picture is drawn from its own full-size copy, so a JPG saved on a phone matches one saved on a laptop.
   const downloadImage = () => new Promise<void>((done) => setSaving(() => done));
@@ -69,7 +67,7 @@ export function Panel<R>({ id, title, titleText, subtitle, controls, chart, tabl
       await new Promise((r) => setTimeout(r, 40));
       inst = stillRef.current?.instance();
     }
-    if (inst) await downloadChartJPG(inst, { legend: legend?.show === 'always' ? legend.items : undefined, label: imageLabel ?? `${bundle.meta.name} sector`, name: downloadName, title: titleText, subtitle, footer: `${src}. For information only; not investment advice.`, palette, sector: slug });
+    if (inst) await downloadChartJPG(inst, { legend: legend?.show === 'always' ? legend.items : undefined, label: imageLabel ?? `${bundle.meta.name} sector`, name: downloadName, title: titleText, subtitle, footer: SOURCE, palette, sector: slug });
   };
   useEffect(() => {
     if (!saving) return;
@@ -107,7 +105,7 @@ export function Panel<R>({ id, title, titleText, subtitle, controls, chart, tabl
             {legend.items.map((k) => (
               <li key={k.label} className="inline-flex items-center gap-1.5">
                 <span aria-hidden className="inline-block w-3.5" style={{ borderTop: `3px ${k.dashed ? 'dashed' : 'solid'} ${k.color}` }} />
-                {k.label}
+                {k.to ? <Link to={k.to} className="underline-offset-2 hover:text-brand-ink hover:underline">{k.label}</Link> : k.label}
               </li>
             ))}
           </ul>
@@ -119,15 +117,12 @@ export function Panel<R>({ id, title, titleText, subtitle, controls, chart, tabl
         ) : null}
       </div>
       {saving && chart && createPortal(
-        <div aria-hidden inert style={{ position: 'fixed', left: -10000, top: 0, width: 560 }}>
+        <div aria-hidden inert style={{ position: 'fixed', left: -10000, top: 0, width: imageWidth }}>
           <StillChart value={true}>{chart(stillRef, false)}</StillChart>
         </div>,
         document.body,
       )}
-      <footer className="mt-auto border-t border-line px-4 py-3 text-[11.5px] leading-relaxed text-muted sm:px-6">
-        {notes && <div className="mb-1.5 text-ink-2">{notes}</div>}
-        <p>{src}. For information only; not investment advice.</p>
-      </footer>
+      <footer className="mt-auto border-t border-line px-4 py-3 text-[11.5px] leading-relaxed text-muted sm:px-6">{SOURCE}</footer>
     </section>
   );
 }

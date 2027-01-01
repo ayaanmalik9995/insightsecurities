@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { GitCompareArrows, Plus } from 'lucide-react';
 import { useSector, valuationHistoryBasis } from '../lib/sector-context';
 import { useTheme } from '../lib/theme';
-import { comparePeriods, loadPrices } from '../lib/data';
+import { average, comparePeriods, loadPrices } from '../lib/data';
 import { fmt, fmtCell, fmtChange, fmtDate, STATUS_HELP, UNIT_LABEL } from '../lib/format';
 import { fiscalQuarter, fyMonthName, isFY, periodLabel, qShift } from '../lib/periods';
 import { track } from '../lib/analytics';
@@ -42,15 +42,15 @@ function CompanyView({ ticker }: { ticker: string }) {
   const nav = useNavigate();
   const co = bundle.companyByTicker.get(ticker)!;
   const cc = bundle.meta.config.companyCharts!;
-  const [range, setRange] = useState<Range>('12q');
+  const [picked, setRange] = useState<Range>('12q');
   const [basis, setBasis] = useState<Basis>('quarterly');
   const annual = basis === 'annual';
+  const range = annual && picked === '12q' ? '20q' : picked; // full years start at five
   const headerRef = useRef<HTMLDivElement>(null);
   // Some companies have equity on file before their first results; charts start with the results.
   const quarters = bundle.periodsFor(ticker, 'Q').filter((p) => !co.firstQuarter || comparePeriods(p, co.firstQuarter) >= 0);
   const years = bundle.periodsFor(ticker, 'FY');
   const last = co.lastQuarter ?? quarters.at(-1)!;
-  const src = `Financials to ${fmtDate(bundle.meta.asOf.financials)}`;
 
   const latestOk = (metric: string, periods = quarters) => {
     for (let i = periods.length - 1; i >= 0; i--) {
@@ -90,22 +90,22 @@ function CompanyView({ ticker }: { ticker: string }) {
     const name = def.short ?? def.label;
     const title = lastPt
       ? lastPt.yoy !== null && lastPt.yoy !== undefined
-        ? `${name} ${lastPt.v! < 0 ? 'was a loss of' : 'of'} ${fmt(Math.abs(lastPt.v!), 'pkr_mn', { compact: true, currency: true })} in ${periodLabel(lastPt.p)}, ${fmtChange(lastPt.yoy, 'pct')} on a year earlier`
+        ? `${name} ${lastPt.v! < 0 ? 'was a loss of' : 'of'} ${fmt(Math.abs(lastPt.v!), 'pkr_mn', { compact: true, currency: true })} in ${periodLabel(lastPt.p)}, ${fmtChange(lastPt.yoy, 'pct')} YoY`
         : `${name} of ${fmt(lastPt.v, 'pkr_mn', { compact: true, currency: true })} in ${periodLabel(lastPt.p)}${lastPt.v! < 0 ? ' (loss)' : ''}`
       : `${name} by ${per}`;
     return { def, pts, title };
   };
   const flows = cc.flows.filter((m) => bundle.has(m)).map(flow);
 
-  // ---------------------------------------------- margin + returns lines with sector median
+  // ---------------------------------------------- margin + returns lines with sector average
   const lineBlock = (metrics: string[], ghostMetric: string, colors: string[]) => {
     const series = metrics.filter((m) => bundle.has(m)).map((m, i) => ({
       name: bundle.metric(m).short && bundle.metric(m).short!.length > 3 ? bundle.metric(m).short! : bundle.metric(m).label.replace(' (TTM)', ''),
       color: colors[i] ?? palette.data2,
       points: ser(m).map((x) => ({ p: x.p, v: x.v, s: x.s })),
     }));
-    const med = bundle.medianSeries(ghostMetric, shown);
-    series.push({ name: 'Sector median', color: palette.faint, points: med.map((x) => ({ p: x.p, v: x.v, s: 'ok' as const })), ghost: true, dashed: true } as never);
+    const avg = bundle.averageSeries(ghostMetric, shown);
+    series.push({ name: 'Sector average', color: palette.faint, points: avg.map((x) => ({ p: x.p, v: x.v, s: 'ok' as const })), ghost: true, dashed: true } as never);
     return series;
   };
   const margins = cc.margins.map(on), returns = cc.returns.map(on);
@@ -113,14 +113,14 @@ function CompanyView({ ticker }: { ticker: string }) {
   const marginSeries = lineBlock(margins, margins.at(-1)!, [palette.data, palette.brand, palette.accent]);
   const returnSeries = lineBlock(returns, returns[0], [palette.brand, palette.data]);
   const nm = latestOk(margins.at(-1)!, history);
-  const nmMed = nm ? bundle.medianSeries(margins.at(-1)!, [nm.p])[0].v : null;
-  const marginTitle = nm && nmMed !== null
-    ? `${bundle.metric(margins.at(-1)!).label} of ${fmt(nm.v, 'pct')} in ${periodLabel(nm.p)}, ${Math.abs(nm.v - nmMed) < 0.002 ? 'in line with' : nm.v > nmMed ? 'above' : 'below'} the sector median${Math.abs(nm.v - nmMed) < 0.002 ? '' : ` of ${fmt(nmMed, 'pct')}`}`
+  const nmAvg = nm ? bundle.averageSeries(margins.at(-1)!, [nm.p])[0].v : null;
+  const marginTitle = nm && nmAvg !== null
+    ? `${bundle.metric(margins.at(-1)!).label} of ${fmt(nm.v, 'pct')} in ${periodLabel(nm.p)}, ${Math.abs(nm.v - nmAvg) < 0.002 ? 'in line with' : nm.v > nmAvg ? 'above' : 'below'} the sector average${Math.abs(nm.v - nmAvg) < 0.002 ? '' : ` of ${fmt(nmAvg, 'pct')}`}`
     : `Margins by ${per}`;
   const roe = latestOk(returns[0], history);
-  const roeMed = roe ? bundle.medianSeries(returns[0], [roe.p])[0].v : null;
-  const roeTitle = roe && roeMed !== null
-    ? `Return on equity ${roe.v >= roeMed ? 'beats' : 'trails'} the sector: ${fmt(roe.v, 'pct')} vs a median of ${fmt(roeMed, 'pct')}`
+  const roeAvg = roe ? bundle.averageSeries(returns[0], [roe.p])[0].v : null;
+  const roeTitle = roe && roeAvg !== null
+    ? `Return on equity ${roe.v >= roeAvg ? 'beats' : 'trails'} the sector: ${fmt(roe.v, 'pct')} vs an average of ${fmt(roeAvg, 'pct')}`
     : 'Returns over time';
 
   // ---------------------------------------------- valuation history
@@ -128,24 +128,23 @@ function CompanyView({ ticker }: { ticker: string }) {
     const def = bundle.metric(m);
     const all = ser(m, history);
     const ok = all.filter((x) => x.s === 'ok').map((x) => x.v!);
-    const histMed = ok.length ? [...ok].sort((a, b) => a - b)[Math.floor(ok.length / 2)] : null;
+    const histAvg = average(ok);
     const cur = latestOk(m, history);
-    const sectorMed = bundle.medianSeries(m, shown, true);
-    const nmCount = ser(m).filter((x) => x.s === 'nm').length;
-    const title = cur && histMed
-      ? `${annual ? `Ended ${periodLabel(cur.p)}` : 'Trades'} at ${fmt(cur.v, 'x')} ${def.label.replace(' (TTM)', '')}, ${cur.v < histMed ? 'below' : 'above'} its own long-run median of ${fmt(histMed, 'x')}`
+    const sectorAvg = bundle.averageSeries(m, shown, true);
+    const title = cur && histAvg
+      ? `${annual ? `Ended ${periodLabel(cur.p)}` : 'Trades'} at ${fmt(cur.v, 'x')} ${def.label.replace(' (TTM)', '')}, ${cur.v < histAvg ? 'below' : 'above'} its own long-run average of ${fmt(histAvg, 'x')}`
       : `${def.label} history`;
-    return { def, m, title, nmCount, series: [
+    return { def, m, title, series: [
       { name: ticker, color: palette.accent, points: ser(m).map((x) => ({ p: x.p, v: x.v, s: x.s })), width: 2.2 },
-      { name: 'Sector median', color: palette.faint, points: sectorMed.map((x) => ({ p: x.p, v: x.v, s: 'ok' as const })), ghost: true, dashed: true },
+      { name: 'Sector average', color: palette.faint, points: sectorAvg.map((x) => ({ p: x.p, v: x.v, s: 'ok' as const })), ghost: true, dashed: true },
     ] };
   });
 
   const stats = cc.stats.filter((m) => bundle.has(m)).map((m) => {
     const def = bundle.metric(m);
     const v = latestOk(m);
-    const med = v ? bundle.medianSeries(m, [v.p], def.unit === 'x')[0].v : null;
-    return { m, def, v, med };
+    const avg = v ? bundle.averageSeries(m, [v.p], def.unit === 'x')[0].v : null;
+    return { m, def, v, avg };
   });
 
   const dayCh = co.price?.prev ? co.price.last / co.price.prev - 1 : null;
@@ -154,7 +153,7 @@ function CompanyView({ ticker }: { ticker: string }) {
   const timeControls = (
     <div className="flex shrink-0 flex-wrap items-center gap-2">
       <BasisSwitch size="sm" value={basis} onChange={(b) => { setBasis(b); track('insights_period_change', { sector: slug, view: 'company_basis', period: b }); }} />
-      <Segmented<Range> label="Range" size="sm" value={range} onChange={setRange} options={[{ value: '12q', label: '3Y' }, { value: '20q', label: '5Y' }, { value: 'all', label: 'All' }]} />
+      <Segmented<Range> label="Range" size="sm" value={range} onChange={setRange} options={[...(annual ? [] : [{ value: '12q' as const, label: '3Y' }]), { value: '20q', label: '5Y' }, { value: 'all', label: 'All' }]} />
     </div>
   );
   const yearText = bundle.meta.yearType === 'calendar' ? 'calendar year (January to December)' : `fiscal year, ending in ${fyMonthName(co.fyEndMonth)}`;
@@ -216,11 +215,11 @@ function CompanyView({ ticker }: { ticker: string }) {
       <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
         {/* ------------------------------------------------ key stats */}
         <section id="stats" aria-label="Key statistics" className="jump-target mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
-          {stats.map(({ m, def, v, med }) => (
+          {stats.map(({ m, def, v, avg }) => (
             <div key={m} className="bg-surface p-4">
               <p className="text-[12px] font-medium text-muted">{def.label}</p>
               <p className="num mt-1.5 text-[20px] font-semibold tracking-[-0.01em] text-ink">{v ? fmt(v.v, def.unit, { compact: true, currency: def.unit === 'pkr_mn' }) : '—'}</p>
-              <p className="num mt-1 text-[11px] text-faint">{v ? `${periodLabel(v.p)} · sector ${fmt(med, def.unit, { compact: true })}` : 'Not available'}</p>
+              <p className="num mt-1 text-[11px] text-faint">{v ? `${periodLabel(v.p)} · sector avg ${fmt(avg, def.unit, { compact: true })}` : 'Not available'}</p>
             </div>
           ))}
         </section>
@@ -240,7 +239,7 @@ function CompanyView({ ticker }: { ticker: string }) {
 
         {/* ------------------------------------------------ income */}
         <SectionHeading id="results" title="Results" lead={annual ? `Figures by ${yearText}. A year appears once all four quarters are in.` : `Quarterly figures by calendar quarter. ${co.ticker} reports on a ${fyMonthName(co.fyEndMonth)} year-end, so each quarter also carries its own fiscal label (for example ${fiscalQuarter(last, co.fyEndMonth)}).`} action={timeControls} />
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className={`grid gap-5 ${shown.length > 24 ? '' : 'lg:grid-cols-2'}`}>
           {flows.map((f) => (
             <Panel
               key={f.def.id}
@@ -249,7 +248,8 @@ function CompanyView({ ticker }: { ticker: string }) {
               titleText={f.title}
               subtitle={`${f.def.label}, PKR, by ${per}${f.def.id === 'net_profit' ? ' · losses below zero' : ''}`}
               downloadName={`${ticker}_${f.def.id}_${basis}`}
-              chart={(ref, narrow) => <EChart ref={ref} option={columnsOverTime(palette, { name: f.def.label, unit: 'pkr_mn', points: f.pts, source: src, highlightLast: true })} height={narrow ? 230 : 270} ariaLabel={f.title} />}
+              imageWidth={f.pts.length > 24 ? 1000 : undefined}
+              chart={(ref, narrow) => <EChart ref={ref} option={(width) => columnsOverTime(palette, { name: f.def.label, unit: 'pkr_mn', points: f.pts, width, highlightLast: true })} minWidth={f.pts.length > 16 ? f.pts.length * 12 + 62 : undefined} height={narrow ? 240 : 280} ariaLabel={f.title} />}
               table={{
                 rows: [...f.pts].reverse(),
                 rowKey: (r) => r.p,
@@ -259,7 +259,6 @@ function CompanyView({ ticker }: { ticker: string }) {
                   { key: 'y', header: 'YoY', sub: '%', render: (r) => <Delta text={fmtChange(r.yoy, 'pct')} tone={tone(r.yoy)} />, sortValue: (r) => r.yoy },
                 ],
               }}
-              notes={f.pts.some((x) => x.v !== null && x.v < 0) ? `Year-on-year change is not shown when the earlier ${per} was a loss.` : undefined}
             />
           ))}
         </div>
@@ -268,23 +267,22 @@ function CompanyView({ ticker }: { ticker: string }) {
           <Panel
             title={marginTitle}
             titleText={marginTitle}
-            subtitle={`Gross, operating and net margin for each ${per} · dashed: sector median net margin`}
+            subtitle={`Gross, operating and net margin for each ${per} · dashed: sector average net margin`}
             downloadName={`${ticker}_margins_${basis}`}
             imageLabel={who}
             legend={{ show: 'phone', items: marginSeries.map((s) => ({ label: s.name, color: s.color, dashed: 'dashed' in s })) }}
-            chart={(ref, narrow) => <EChart ref={ref} option={linesOverTime(palette, { unit: 'pct', periods: shown, series: marginSeries, source: src, endLabels: !narrow, zeroLine: true })} height={narrow ? 250 : 300} ariaLabel={marginTitle} />}
+            chart={(ref, narrow) => <EChart ref={ref} option={linesOverTime(palette, { unit: 'pct', periods: shown, series: marginSeries, endLabels: !narrow, zeroLine: true })} height={narrow ? 250 : 300} ariaLabel={marginTitle} />}
             table={ratioTable(bundle, ticker, margins, shown)}
           />
           <Panel
             title={roeTitle}
             titleText={roeTitle}
-            subtitle={`Return on equity, ${annual ? 'profit for the year ÷ average equity' : 'trailing 12 months'} · dashed: sector median ROE`}
+            subtitle={`Return on equity, ${annual ? 'profit for the year ÷ average equity' : 'trailing 12 months'} · dashed: sector average ROE`}
             downloadName={`${ticker}_returns_${basis}`}
             imageLabel={who}
             legend={{ show: 'phone', items: returnSeries.map((s) => ({ label: s.name, color: s.color, dashed: 'dashed' in s })) }}
-            chart={(ref, narrow) => <EChart ref={ref} option={linesOverTime(palette, { unit: 'pct', periods: shown, series: returnSeries, source: src, endLabels: !narrow, zeroLine: true })} height={narrow ? 250 : 300} ariaLabel={roeTitle} />}
+            chart={(ref, narrow) => <EChart ref={ref} option={linesOverTime(palette, { unit: 'pct', periods: shown, series: returnSeries, endLabels: !narrow, zeroLine: true })} height={narrow ? 250 : 300} ariaLabel={roeTitle} />}
             table={ratioTable(bundle, ticker, returns, shown)}
-            notes="Needs four quarters of profit, plus equity now and a year earlier; gaps mean one of those is missing."
           />
         </div>
 
@@ -297,12 +295,10 @@ function CompanyView({ ticker }: { ticker: string }) {
               imageLabel={who}
               legend={{ show: 'phone', items: b.series.map((s) => ({ label: s.name, color: s.color, dashed: 'dashed' in s })) }}
               titleText={b.title}
-              subtitle={`${b.def.label} by ${per} · amber: ${ticker} · dashed: sector median`}
-              usesPrices
+              subtitle={`${b.def.label} by ${per} · amber: ${ticker} · dashed: sector average`}
               downloadName={`${ticker}_${b.m}_${basis}`}
-              chart={(ref, narrow) => <EChart ref={ref} option={linesOverTime(palette, { unit: 'x', periods: shown, series: b.series, source: src, endLabels: !narrow, yMin: 0 })} height={narrow ? 230 : 270} ariaLabel={b.title} />}
+              chart={(ref, narrow) => <EChart ref={ref} option={linesOverTime(palette, { unit: 'x', periods: shown, series: b.series, endLabels: !narrow, yMin: 0 })} height={narrow ? 230 : 270} ariaLabel={b.title} />}
               table={ratioTable(bundle, ticker, [b.m], shown)}
-              notes={b.nmCount ? `${b.nmCount} ${per}${b.nmCount > 1 ? 's' : ''} in this range show${b.nmCount > 1 ? '' : 's'} a gap because profit was a loss (P/E not meaningful).` : undefined}
             />
           ))}
         </div>
@@ -336,14 +332,12 @@ function PricePanel({ ticker }: { ticker: string }) {
   const title = r !== null
     ? `${ticker} is ${r >= 0 ? 'up' : 'down'} ${fmt(Math.abs(r), 'pct')} ${range === 'Max' ? (pts.length < 60 ? `since listing (${pts.length} trading days)` : `over the full history since ${new Date(pts[0][0] * 86400000).getUTCFullYear()}`) : 'over '}${range === 'Max' ? '' : range === '1M' ? 'the past month' : range === '6M' ? 'six months' : range === '1Y' ? 'the past year' : 'five years'}`
     : `${ticker} share price`;
-  const derivedFrom = bundle.meta.basis.derivedPricesFrom;
-  const option = useMemo(() => priceChart(palette, { points: cur, ticker, up: (r ?? 0) >= 0, log, source: `Adjusted for bonus issues · prices to ${fmtDate(bundle.meta.asOf.prices)}` }), [palette, cur, ticker, r, log, bundle.meta.asOf.prices]);
+  const option = useMemo(() => priceChart(palette, { points: cur, ticker, up: (r ?? 0) >= 0, log }), [palette, cur, ticker, r, log]);
   return (
     <Panel
       title={title}
       titleText={title}
       subtitle={`Daily closing price, Rs, adjusted for bonus issues · ${cur.length.toLocaleString('en-US')} trading days`}
-      usesPrices
       downloadName={`${ticker}_price_${range}`}
       imageLabel={`${ticker} · ${bundle.companyByTicker.get(ticker)!.name}`}
       controls={
@@ -374,7 +368,6 @@ function PricePanel({ ticker }: { ticker: string }) {
         </>
       }
       chart={(ref, narrow) => <EChart ref={ref} option={option} height={narrow ? 260 : 340} ariaLabel={title} />}
-      notes={derivedFrom ? `Actual closing prices before ${fmtDate(derivedFrom)}; from then on, market cap ÷ number of shares.` : undefined}
     />
   );
 }
@@ -412,7 +405,7 @@ function RatioTables({ ticker, quarters, years, lastFY, onCompare }: { ticker: s
   const cc = cfg.companyCharts!;
   const statement = [...cc.flows, 'gross_profit', 'operating_profit', 'total_equity', 'market_cap'].filter((m, i, a) => bundle.has(m) && a.indexOf(m) === i);
   const ratioIds = (basis === 'annual' ? cfg.compare?.annual : cfg.compare?.quarterly) ?? [];
-  const ratios = ratioIds.filter((e) => !e.startsWith('rank:') && bundle.has(e));
+  const ratios = ratioIds.filter((e) => bundle.has(e)).map((e) => (/_margin_ttm$/.test(e) ? e.replace('_ttm', '') : e)); // one column per quarter, so margins are the quarter's own
   const periods = basis === 'annual' ? [...years].reverse() : [...quarters].reverse().slice(0, 12);
   const ids = [...statement, ...ratios];
   const rows: RatioRow[] = ids.map((id) => {
@@ -426,12 +419,12 @@ function RatioTables({ ticker, quarters, years, lastFY, onCompare }: { ticker: s
         id="ratios"
         title="Full ratio history"
         lead={basis === 'annual' ? `${bundle.meta.yearType === 'calendar' ? 'Calendar years, January to December' : `Each fiscal year ends in ${fyMonthName(co.fyEndMonth)}`}. A year appears once all four quarters are in.` : 'The last 12 quarters. Margins and growth are for the quarter; ROE, P/E and P/S use trailing 12 months.'}
-        action={<BasisSwitch value={basis} onChange={setBasis} />}
+        action={<div className="flex flex-wrap items-center gap-x-4 gap-y-2"><button type="button" onClick={onCompare} className="text-[13px] font-medium text-brand-ink underline decoration-line-strong underline-offset-2 hover:decoration-brand">Compare {ticker} with peers</button><BasisSwitch value={basis} onChange={setBasis} /></div>}
       />
       <Panel<RatioRow>
         title={basis === 'annual' && lastFY ? `${ticker} in figures, ${periodLabel(years[0])} to ${periodLabel(lastFY)}` : `${ticker} in figures, last ${periods.length} quarters`}
         titleText={`${ticker} ratio history (${basis})`}
-        subtitle="PKR millions unless stated · n/a: not enough history · n/m: loss in this or the comparison period · —: balance sheet not yet filed"
+        subtitle="PKR millions unless stated"
         downloadName={`${ticker}_${basis}_ratios`}
         tableFirst
         table={{
@@ -449,7 +442,6 @@ function RatioTables({ ticker, quarters, years, lastFY, onCompare }: { ticker: s
           ],
           rowClass: (r) => (r.id === statement.at(-1) ? '[&>td]:border-b-2 [&>td]:border-b-line-strong' : ''),
         }}
-        notes={<button type="button" onClick={onCompare} className="font-medium text-brand-ink underline decoration-line-strong underline-offset-2 hover:decoration-brand">Compare {ticker} with up to three peers</button>}
       />
     </>
   );

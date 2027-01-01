@@ -8,13 +8,14 @@ import { Disclaimer, PageIntro, Panel, SectionHeading } from '../components/ui/P
 
 const RULES: { term: string; text: string }[] = [
   { term: 'Calendar quarters', text: 'Every company is placed in the calendar quarter its results cover (Mar, Jun, Sep, Dec), whatever its own fiscal year. Tooltips and tables also show the company’s own fiscal label, e.g. 1QFY27 for a June year-end company’s September quarter.' },
-  { term: 'Sector totals', text: 'Sector revenue and profit are the sum of every company that reported for that quarter. Twelve-month (TTM) totals add each company’s last four quarters. When a company joins the data later (e.g. a new listing), totals step up; year-on-year changes therefore compare only companies present in both periods.' },
-  { term: 'Sector margins and ROE', text: 'Calculated from sums, not averages of ratios: sector net margin = total TTM profit ÷ total TTM sales; sector ROE = total TTM profit ÷ the average of total equity now and a year earlier. Companies without the needed figures are left out of both numerator and denominator.' },
-  { term: 'Sector medians', text: 'Median P/E and P/B use companies with a positive value only. Loss-making companies (P/E not meaningful) are excluded rather than counted as zero.' },
-  { term: 'Latest complete period', text: 'Views default to the latest quarter (or year) for which at least three quarters of the companies have the figures shown. A more recent, partial period can still be selected.' },
-  { term: 'Missing balance sheets', text: 'Some quarterly results are published before the balance sheet. Until it is filed, equity and the ratios that use it (ROE, P/B) show “—” instead of zero.' },
+  { term: 'Sector totals', text: 'Sector revenue and profit are the sum of every company that reported for that quarter. Twelve-month (TTM) totals add each company’s last four quarters. When a company joins the data later (e.g. a new listing), totals step up; YoY changes therefore compare only companies present in both periods.' },
+  { term: 'Sector margins and ROE', text: 'Calculated from sums, not averages of ratios: sector net margin = total TTM profit ÷ total TTM sales; sector ROE = total TTM profit ÷ the average of total equity now and four quarters before. Companies without the needed figures are left out of both numerator and denominator.' },
+  { term: 'Sector averages', text: 'The simple average of the companies that have the figure, each counted equally. Average P/E and P/B use positive values only: loss-making companies (P/E not meaningful) are left out rather than counted as zero. One very high value can pull an average up.' },
+  { term: 'TTM and QoQ', text: 'TTM is the trailing 12 months: the last four quarters added together, and growth compares them with the four quarters before. QoQ compares a quarter with the quarter before it, and YoY with the same quarter a year before. Change is not shown when the earlier period was a loss.' },
+  { term: 'Period shown first', text: 'Views default to the latest quarter (or year) for which at least three quarters of the companies have the figures shown. A more recent, partial period can still be selected.' },
+  { term: 'Missing balance sheets', text: 'Some quarterly results are published before the balance sheet. Until it is filed, equity and the ratios that use it (ROE, P/B) show “—” instead of zero. The Companies list then uses the previous quarter’s figure, with the period shown on hover.' },
   { term: 'Outliers', text: 'Charts clip extreme values (for example a P/E above 100x or growth from a very small base) so the rest of the sector stays readable. Clipped points are pinned to the chart edge and labelled with their true value; tables always show the exact figure.' },
-  { term: 'Chart images', text: 'Any chart can be saved as a JPG. The image carries the Insight Securities logo and watermark, the title, the source and the as-of date.' },
+  { term: 'Chart images', text: 'Any chart can be saved as a JPG. The image carries the Insight Securities logo, the title, the period and the source.' },
 ];
 
 /** Extra rules for workbooks that carry daily market cap instead of share prices. */

@@ -62,7 +62,6 @@ The share counts are in `data-src/pharma/share-counts.csv` (columns `Ticker, Fro
   - Quarters with no balance sheet are shown as "not filed", never as zero.
   - Empty rows inside a sheet: skipped and reported.
 - It writes into a staging folder and swaps it in, so a live site never reads half-written data.
-- **Optional `Filings` sheet:** if a future workbook adds a sheet named `Filings` with columns `Ticker | Date | Title | URL | Type`, the overview's "Latest results loaded" list becomes a real filings list automatically. Without that sheet nothing changes, so today's workbook format keeps working as-is.
 
 ---
 
@@ -80,8 +79,8 @@ If the new sector's workbook matches one of these, no code changes are needed. I
 1. Create `data-src/<slug>/` (e.g. `data-src/banks/`) and put the sector workbook in it. Nothing else is needed there unless prices are worked out from market cap (then also `priceHistory` and a `share-counts.csv`, as in pharma).
 2. In `sectors.config.json`, change that sector's entry to `"status": "live"` and set `"workbook": "data-src/<slug>"` and `"template"`. Copy the pharma entry's other blocks and adjust which metrics matter:
    - `kpis`: the five header cards (ids of `aggregates`).
-   - `aggregates`: sector totals. `sum`, `median` or `ratio_of_sums`, built from any column.
-   - `leagueTables`, `valuationMap` (`x`, `y`, `size`), `compare` (columns for the comparison table; `rank:<metric>` adds a rank column), `companyCharts`, `headToHead`.
+   - `aggregates`: sector totals. `sum`, `average` or `ratio_of_sums`, built from any column.
+   - `leagueTables` (for each ranking: a `label`, the `ttm` metric and the `quarter` metric), `valuationMap` (`x`, `y`, `size`), `compare` (columns for the comparison table), `companyCharts`, `headToHead`.
    - `metricOverrides`: label, unit (`pkr_mn`, `pct`, `x`, `rs`) and direction (`higher`, `lower`, `neutral`) for new columns.
    - `heroImage` (optional): the sector's banner photo, e.g. `{ "src": "images/sectors/banks", "alt": "…" }`. Put `banks-1376.webp` and `banks-800.webp` in `public/images/sectors/`. Without it, the band shows without a photo. Pharma's photos are AI-generated (Google Gemini) with no real brands; `pharma-alt` is the alternative tablet-press photo.
 3. Run `npm run data`.
@@ -162,4 +161,4 @@ research/                   brand and inspiration analysis (/taste), screenshots
 **Notes for go-live**
 - The disclaimer is placeholder wording, marked "Draft wording", in `src/components/ui/Panel.tsx`. Replace it with Insight's compliance text.
 - The ticker bar shows the **last close worked out from the workbook's market cap**, not live prices (live feeds are outside this project's scope).
-- Charts download as **JPG only**, with the Insight logo top right and Insight's sign (the green wave, no text) as a faint watermark. There are no data downloads.
+- Charts download as **JPG only**, with the Insight logo top right (no watermark) and "Source: Company Accounts, Insight Research" at the foot. There are no data downloads.

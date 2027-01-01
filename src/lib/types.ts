@@ -49,7 +49,7 @@ export interface Aggregate {
   id: string;
   label: string;
   unit: Unit;
-  type: 'sum' | 'median' | 'ratio_of_sums';
+  type: 'sum' | 'average' | 'ratio_of_sums';
   /** pct = relative change; pp = change in percentage points (for ratios). */
   yoyKind: 'pct' | 'pp';
   /** ttm = 12 months to the period; quarter = the quarter alone; point = at the period end. */
@@ -65,7 +65,8 @@ export interface Aggregate {
 export interface SectorConfig {
   kpis: string[];
   trend: { revenue: string; profit: string; margins: string[] } | null;
-  leagueTables: string[];
+  /** One ranking each: the metric for the last 12 months, and the one for a single quarter. */
+  leagueTables: { label: string; ttm: string; quarter: string }[];
   valuationMap: { x: string; y: string; size: string } | null;
   compare: { annual: string[]; quarterly: string[] } | null;
   companyCharts: {

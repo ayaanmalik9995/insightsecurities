@@ -28,9 +28,12 @@ Insight Securities' white-and-green site, in research-house mode: a sector note 
 
 ## Charts (ECharts)
 - Bars from zero; losses below zero in the negative colour; no smoothing; gaps stay gaps.
-- Horizontal gridlines only; direct end labels instead of legends; sector medians as dashed ghost lines.
+- Horizontal gridlines only; direct end labels instead of legends; sector averages as dashed ghost lines.
 - Outliers clipped and pinned to the edge with their true value in the label; tables show exact values.
-- Tooltip: title (company/period), value with unit, change vs a year earlier with a drawn up/down marker, and a source line.
+- Bars read as solid columns (`solidBar`): lit from one side, rounded end, soft shadow, calm green with the latest period in brand green. Every bar has its date under it (`everyBarDated`).
+- Axis labels are whole numbers only, in round even steps (`wholeAxis`).
+- No notes under charts; the footer is the source line alone.
+- Tooltip: title (company/period), value with unit, YoY change with a drawn up/down marker.
 
 ## Motion
 - Charts draw once when scrolled into view (520ms cubic-out), then morph in 260ms on filter changes.

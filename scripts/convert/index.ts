@@ -31,13 +31,13 @@ interface SectorConfig {
   template?: string;
   /** Older workbook whose real closing prices are kept (psx-marketcap layout). */
   priceHistory?: string;
-  aggregates?: AggregateDef[]; kpis?: string[]; trend?: unknown; leagueTables?: string[];
+  aggregates?: AggregateDef[]; kpis?: string[]; trend?: unknown; leagueTables?: { label: string; ttm: string; quarter: string }[];
   valuationMap?: unknown; compare?: unknown; companyCharts?: unknown; headToHead?: unknown;
   headline?: unknown; metricOverrides?: Record<string, Partial<MetricDef>>;
   heroImage?: { src: string; alt: string; credit?: string };
 }
 interface AggregateDef {
-  id: string; label: string; unit: Unit; type: 'sum' | 'median' | 'ratio_of_sums';
+  id: string; label: string; unit: Unit; type: 'sum' | 'average' | 'ratio_of_sums';
   metric?: string; num?: string; den?: string; ttm?: boolean; minusOne?: boolean;
   denAverageLag?: number; positiveOnly?: boolean; direction?: 'higher' | 'lower' | 'neutral';
 }
@@ -49,12 +49,7 @@ const round = (v: number) => (Number.isInteger(v) ? v : Number(v.toPrecision(7))
 const quarterKey = (d: Date) => `${d.getUTCFullYear()}Q${Math.floor(d.getUTCMonth() / 3) + 1}`;
 const keyToIndex = (k: string) => Number(k.slice(0, 4)) * 4 + Number(k.slice(5)) - 1;
 const indexToKey = (i: number) => `${Math.floor(i / 4)}Q${(i % 4) + 1}`;
-const median = (xs: number[]) => {
-  if (!xs.length) return null;
-  const s = [...xs].sort((a, b) => a - b);
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-};
+const average = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
 function asDate(c: Cell | undefined): Date | null {
   if (!c || c.value === null) return null;
@@ -349,12 +344,22 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
     for (let k = 0; k < 4; k++) { const v = get(t, indexToKey(i - k), id); if (v === null) return null; s += v; }
     return s;
   };
+  // Twelve-month margins per company, for the TTM views: four quarters of profit over the same four quarters of sales.
+  for (const [id, top] of [['gross_margin', 'gross_profit'], ['operating_margin', 'operating_profit'], ['net_margin', 'net_profit']]) {
+    const def = metrics[id];
+    if (!def || !metrics[top] || metrics[`${id}_ttm`]) continue;
+    metrics[`${id}_ttm`] = { ...def, id: `${id}_ttm`, header: `${def.label} TTM`, label: `${def.label} (TTM)`, short: undefined, basis: ['Q'] };
+    for (const [t, qs] of qIndex) for (const pk of qs.keys()) {
+      const sales = ttm(t, pk, 'net_sales'), profit = ttm(t, pk, top);
+      facts.push(sales && sales > 0 && profit !== null ? [t, pk, `${id}_ttm`, round(profit / sales)] : [t, pk, `${id}_ttm`, null, 'na']);
+    }
+  }
   const annualValue = new Map(facts.filter((f) => f[1].startsWith(yearPrefix) && f[3] !== null).map((f) => [`${f[0]}|${f[1]}|${f[2]}`, f[3]!]));
   const yearKeys = [...new Set([...annualValue.keys()].map((k) => k.split('|')[1]))].sort();
   /** The same total or ratio on full years, for the Quarterly / Annual switch. Only companies with a complete year count. */
   const annualPoints = (a: AggregateDef) => {
     const num = a.metric ?? a.num!, den = a.den;
-    if (a.type === 'median' || a.minusOne || a.denAverageLag || ![num, den].every((id) => !id || metrics[id]?.basis.includes('FY'))) return undefined;
+    if (a.type === 'average' || a.minusOne || a.denAverageLag || ![num, den].every((id) => !id || metrics[id]?.basis.includes('FY'))) return undefined;
     const val = (t: string, y: string, id: string) => annualValue.get(`${t}|${y}|${id}`) ?? null;
     const total = (y: string, only?: (t: string) => boolean) => {
       let top = 0, bottom = 0, n = 0;
@@ -391,11 +396,11 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
         }
         value = n ? s : null;
         yoy = both && then ? now / then - 1 : null; // like-for-like: only companies present in both periods
-      } else if (a.type === 'median') {
+      } else if (a.type === 'average') {
         const xs = tickers.map((t) => get(t, pk, a.metric!)).filter((v): v is number => v !== null && (!a.positiveOnly || v > 0));
-        value = median(xs); n = xs.length;
+        value = average(xs); n = xs.length;
         const ps = tickers.map((t) => get(t, prev, a.metric!)).filter((v): v is number => v !== null && (!a.positiveOnly || v > 0));
-        const pm = median(ps); yoy = value !== null && pm ? value / pm - 1 : null;
+        const pm = average(ps); yoy = value !== null && pm ? value / pm - 1 : null;
       } else if (a.type === 'ratio_of_sums') {
         const calc = (period: string) => {
           let num = 0, den = 0, cnt = 0;
@@ -419,8 +424,8 @@ async function convertSector(sector: SectorConfig, dryRun = false) {
     });
     const latest = [...points].reverse().find((pt) => pt.v !== null && pt.n / Math.max(1, nCo) >= COVERAGE_THRESHOLD)?.p ?? null;
     const refs = [a.metric, a.num, a.den].filter(Boolean).join(' ');
-    const basis = a.ttm || a.denAverageLag || /ttm/.test(refs) ? 'ttm' : a.type === 'median' ? 'point' : 'quarter';
-    const direction = a.direction ?? (a.type === 'median' && metrics[a.metric!]?.group === 'valuation' ? 'neutral' : 'higher');
+    const basis = a.ttm || a.denAverageLag || /ttm/.test(refs) ? 'ttm' : a.type === 'average' ? 'point' : 'quarter';
+    const direction = a.direction ?? (a.type === 'average' && metrics[a.metric!]?.group === 'valuation' ? 'neutral' : 'higher');
     aggregates[a.id] = { id: a.id, label: a.label, unit: a.unit, type: a.type, yoyKind: a.type === 'ratio_of_sums' ? 'pp' : 'pct', basis, direction, metric: a.metric ?? a.num, points, latest, annual: annualPoints(a) };
   }
 

@@ -86,14 +86,12 @@ export default function Companies() {
             title="Every company at a glance"
             titleText={`${m.name} companies at a glance`}
             subtitle={narrow ? 'Latest quarter for each company. Tap a company to open it.' : 'Latest quarter for each company; hover a figure for its period. Click a row to open the company.'}
-            usesPrices
             downloadName={`${slug}_companies`}
             tableFirst={!narrow}
             chartLabel="List"
             allowImage={false}
             chart={() => <CompanyCards rows={[...rows].sort((a, b) => (b.cells.market_cap?.v ?? -1) - (a.cells.market_cap?.v ?? -1))} ids={ids} onPick={(t) => nav(`/${slug}/company/${t}`)} />}
             table={{ rows, rowKey: (r) => r.ticker, columns: cols, initialSort: { key: 'market_cap', dir: 'desc' }, onRowClick: (r) => nav(`/${slug}/company/${r.ticker}`) }}
-            notes="Where a company has not yet filed its latest balance sheet, balance-sheet ratios fall back to the previous quarter (shown on hover)."
           />
         </div>
         <Disclaimer />

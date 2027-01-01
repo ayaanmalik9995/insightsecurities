@@ -11,7 +11,7 @@ export interface Palette {
   brand: string; brandInk: string; brandSoft: string; brandDeep: string;
   accent: string; accentInk: string; accentSoft: string;
   pos: string; neg: string; posSoft: string; negSoft: string;
-  data: string; data2: string; data3: string;
+  bar: string; data: string; data2: string; data3: string;
   series: string[];
   font: string;
 }
@@ -27,7 +27,7 @@ function readPalette(theme: ThemeName): Palette {
     brand: v('--brand'), brandInk: v('--brand-ink'), brandSoft: v('--brand-soft'), brandDeep: v('--brand-deep'),
     accent: v('--accent'), accentInk: v('--accent-ink'), accentSoft: v('--accent-soft'),
     pos: v('--pos'), neg: v('--neg'), posSoft: v('--pos-soft'), negSoft: v('--neg-soft'),
-    data: v('--data'), data2: v('--data-2'), data3: v('--data-3'),
+    bar: v('--bar'), data: v('--data'), data2: v('--data-2'), data3: v('--data-3'),
     series: [v('--s1'), v('--s2'), v('--s3'), v('--s4')],
     font: "Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
   };

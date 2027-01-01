@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import type { SectorBundle } from '../lib/data';
-import { median } from '../lib/data';
-import { fmt, STATUS_HELP, STATUS_TEXT, UNIT_LABEL } from '../lib/format';
+import { average } from '../lib/data';
+import { fmt, STATUS_HELP, STATUS_TEXT } from '../lib/format';
 import { fyEndLabel } from '../lib/periods';
 import type { Column } from './ui/DataTable';
 import { clippedRange } from './charts/style';
@@ -12,51 +12,30 @@ export interface CompareRow {
   name: string;
   fyEndMonth: number;
   cells: Record<string, Cell>;
-  ranks: Record<string, number | null>;
 }
 
 export interface CompareSpec {
   id: string;
-  metric: string;
-  isRank: boolean;
   label: string;
   unit: Unit;
   direction: Direction;
 }
 
-/** Build the columns of the comparison table from config entries like "pe" or "rank:pe". */
+/** Ratios of positive amounts (P/E, P/B…), where only values above zero can be ranked or averaged. */
+const positiveOnly = (s: CompareSpec) => s.unit === 'x' && s.direction === 'lower';
+
+/** Build the columns of the comparison table from the metric ids in the config. "(TTM)" is dropped: the switch above the table says it. */
 export function compareSpecs(b: SectorBundle, entries: string[]): CompareSpec[] {
-  return entries
-    .map((e) => {
-      const isRank = e.startsWith('rank:');
-      const metric = isRank ? e.slice(5) : e;
-      if (!b.has(metric)) return null;
-      const def = b.metric(metric);
-      const short = def.short && def.short.length <= 4 ? def.short : def.label;
-      return {
-        id: e,
-        metric,
-        isRank,
-        label: isRank ? `${short.replace(' (TTM)', '')} rank` : def.label,
-        unit: def.unit,
-        direction: def.direction,
-      } satisfies CompareSpec;
-    })
-    .filter((x): x is CompareSpec => x !== null);
+  return entries.filter((id) => b.has(id)).map((id) => {
+    const def = b.metric(id);
+    return { id, label: def.label.replace(' (TTM)', ''), unit: def.unit, direction: def.direction };
+  });
 }
 
 export function compareRows(b: SectorBundle, specs: CompareSpec[], period: string): CompareRow[] {
-  const rows: CompareRow[] = b.companies.map((c) => ({ ticker: c.ticker, name: c.name, fyEndMonth: c.fyEndMonth, cells: {}, ranks: {} }));
+  const rows: CompareRow[] = b.companies.map((c) => ({ ticker: c.ticker, name: c.name, fyEndMonth: c.fyEndMonth, cells: {} }));
   for (const s of specs) {
-    if (s.isRank) continue;
-    for (const r of rows) r.cells[s.id] = b.cell(r.ticker, period, s.metric);
-  }
-  // Rank 1 = cheapest, among positive values only (as in the research workbook).
-  for (const s of specs.filter((x) => x.isRank)) {
-    const vals = rows.map((r) => ({ r, v: b.value(r.ticker, period, s.metric) })).filter((x) => x.v !== null && x.v > 0);
-    vals.sort((a, b) => (s.direction === 'higher' ? b.v! - a.v! : a.v! - b.v!));
-    for (const r of rows) r.ranks[s.id] = null;
-    vals.forEach((x, i) => { x.r.ranks[s.id] = i + 1; });
+    for (const r of rows) r.cells[s.id] = b.cell(r.ticker, period, s.id);
   }
   return rows;
 }
@@ -66,10 +45,10 @@ export function compareRows(b: SectorBundle, specs: CompareSpec[], period: strin
  * green tint, the worst the strongest red. Valuation: lower = better (cheaper);
  * everything else: higher = better.
  */
-function heat(values: number[], v: number, direction: Direction, positiveOnly: boolean): CSSProperties | undefined {
+function heat(values: number[], v: number, direction: Direction, aboveZero: boolean): CSSProperties | undefined {
   if (direction === 'neutral') return undefined;
-  const pool = positiveOnly ? values.filter((x) => x > 0) : values;
-  if (positiveOnly && v <= 0) return undefined;
+  const pool = aboveZero ? values.filter((x) => x > 0) : values;
+  if (aboveZero && v <= 0) return undefined;
   if (pool.length < 3) return undefined;
   const sorted = [...pool].sort((a, b) => a - b);
   const rank = sorted.indexOf(v);
@@ -102,57 +81,49 @@ export function compareColumns(b: SectorBundle, specs: CompareSpec[], rows: Comp
     });
   }
   for (const s of specs) {
-    if (s.isRank) {
-      cols.push({
-        key: s.id, header: s.label, sub: '1 = cheapest', align: 'center',
-        render: (r) => (r.ranks[s.id] === null ? <span className="text-faint">—</span> : <span className="num font-semibold text-ink-2">{r.ranks[s.id]}</span>),
-        sortValue: (r) => (r.ranks[s.id] === null ? null : -r.ranks[s.id]!),
-      });
-      continue;
-    }
     const nums = rows.map((r) => r.cells[s.id]).filter((c) => c.s === 'ok').map((c) => c.v!);
-    const positiveOnly = s.unit === 'x' && s.direction === 'lower';
     cols.push({
       key: s.id,
-      header: s.label.replace(' (TTM)', ''),
-      sub: `${UNIT_LABEL[s.unit] || ''}${s.label.includes('TTM') ? ' · TTM' : ''}`.replace(/^ · /, ''),
+      header: twoLines(s.label),
       render: (r) => {
         const c = r.cells[s.id];
         return c.s === 'ok' ? fmt(c.v, s.unit) : <span className="text-faint">{STATUS_TEXT[c.s]}</span>;
       },
       title: (r) => (r.cells[s.id].s === 'ok' ? undefined : STATUS_HELP[r.cells[s.id].s]),
-      cellStyle: (r) => (r.cells[s.id].s === 'ok' ? heat(nums, r.cells[s.id].v!, s.direction, positiveOnly) : undefined),
+      cellStyle: (r) => (r.cells[s.id].s === 'ok' ? heat(nums, r.cells[s.id].v!, s.direction, positiveOnly(s)) : undefined),
       sortValue: (r) => (r.cells[s.id].s === 'ok' ? r.cells[s.id].v : null),
     });
   }
   return cols;
 }
 
-export function compareMedians(specs: CompareSpec[], rows: CompareRow[]) {
-  const out: Record<string, string> = {};
-  for (const s of specs) {
-    if (s.isRank) continue;
-    const xs = rows.map((r) => r.cells[s.id]).filter((c) => c.s === 'ok').map((c) => c.v!);
-    out[s.id] = fmt(median(xs), s.unit);
-  }
-  return out;
+/** "Revenue growth (YoY)" → "Revenue" over "growth YoY", so every heading breaks the same way. */
+function twoLines(label: string) {
+  const [first, ...rest] = label.replace(/[()]/g, '').split(' ');
+  return <><span className="block whitespace-nowrap">{first}</span>{rest.length > 0 && <span className="block whitespace-nowrap">{rest.join(' ')}</span>}</>;
+}
+
+export function compareAverages(specs: CompareSpec[], rows: CompareRow[]) {
+  return Object.fromEntries(specs.map((s) => {
+    const xs = rows.map((r) => r.cells[s.id]).filter((c) => c.s === 'ok' && (!positiveOnly(s) || c.v! > 0)).map((c) => c.v!);
+    return [s.id, fmt(average(xs), s.unit)];
+  }));
 }
 
 /**
  * Phone-friendly alternative to the wide comparison table: pick one measure and see
- * every company ranked best-first, with a bar, the value and the sector median.
+ * every company ranked best-first, with a bar, the value and the sector average.
  */
 export function RankedList({ specs, rows, onPick, initial }: { specs: CompareSpec[]; rows: CompareRow[]; onPick: (t: string) => void; initial?: string }) {
-  const metrics = specs.filter((s) => !s.isRank);
+  const metrics = specs;
   const [id, setId] = useState(initial && metrics.some((m) => m.id === initial) ? initial : metrics[0]?.id);
   const spec = metrics.find((m) => m.id === id) ?? metrics[0];
   if (!spec) return null;
-  const positiveOnly = spec.unit === 'x' && spec.direction === 'lower';
-  const ok = rows.filter((r) => r.cells[spec.id]?.s === 'ok' && (!positiveOnly || r.cells[spec.id].v! > 0));
+  const ok = rows.filter((r) => r.cells[spec.id]?.s === 'ok' && (!positiveOnly(spec) || r.cells[spec.id].v! > 0));
   const rest = rows.filter((r) => !ok.includes(r));
   const sorted = [...ok].sort((a, b) => (spec.direction === 'lower' ? a.cells[spec.id].v! - b.cells[spec.id].v! : b.cells[spec.id].v! - a.cells[spec.id].v!));
   const vals = sorted.map((r) => r.cells[spec.id].v!);
-  const med = median(vals);
+  const avg = average(vals);
   // Outliers (e.g. a 120x P/E) are capped so they don't flatten every other bar; the value shows the truth.
   const r = clippedRange(vals, { includeZero: true, q: 0.85, pad: 1 });
   const lo = r.min, hi = r.max;
@@ -171,12 +142,12 @@ export function RankedList({ specs, rows, onPick, initial }: { specs: CompareSpe
             {metrics.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
           </select>
         </label>
-        <span className="text-[11.5px] text-faint">{spec.direction === 'lower' ? 'Lowest (cheapest) first' : spec.direction === 'higher' ? 'Highest first' : 'Largest first'} · median {fmt(med, spec.unit)}</span>
+        <span className="text-[11.5px] text-faint">{spec.direction === 'lower' ? 'Lowest (cheapest) first' : spec.direction === 'higher' ? 'Highest first' : 'Largest first'} · average {fmt(avg, spec.unit)}</span>
       </div>
       <ol className="divide-y divide-line rounded-lg border border-line">
         {sorted.map((r, i) => {
           const v = r.cells[spec.id].v!;
-          const style = heat(vals, v, spec.direction, positiveOnly);
+          const style = heat(vals, v, spec.direction, positiveOnly(spec));
           return (
             <li key={r.ticker}>
               <button type="button" onClick={() => onPick(r.ticker)} className="grid w-full grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-2 active:bg-surface-3">
@@ -185,7 +156,7 @@ export function RankedList({ specs, rows, onPick, initial }: { specs: CompareSpe
                   <span className="block truncate text-[13.5px]"><b className="font-semibold text-ink">{r.ticker}</b> <span className="text-muted">{r.name}</span></span>
                   <span aria-hidden className="relative mt-1.5 block h-1.5 rounded-full bg-surface-3">
                     <span className="absolute inset-y-0 rounded-full" style={{ left: `${Math.min(x(0), x(v))}%`, width: `${Math.max(1.5, Math.abs(x(v) - x(0)))}%`, background: style?.backgroundColor ? style.backgroundColor.replace(/\d+%, transparent/, '70%, transparent') : 'var(--data-2)' }} />
-                    {med !== null && <span className="absolute -inset-y-1 w-px bg-muted" style={{ left: `${x(med)}%` }} />}
+                    {avg !== null && <span className="absolute -inset-y-1 w-px bg-muted" style={{ left: `${x(avg)}%` }} />}
                   </span>
                 </span>
                 <span className={`num text-[13.5px] font-semibold ${v < 0 && spec.direction !== 'neutral' ? 'text-neg' : 'text-ink'}`}>{fmt(v, spec.unit)}</span>
@@ -193,12 +164,16 @@ export function RankedList({ specs, rows, onPick, initial }: { specs: CompareSpe
             </li>
           );
         })}
+        {rest.map((r) => (
+          <li key={r.ticker}>
+            <button type="button" onClick={() => onPick(r.ticker)} className="grid w-full grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-2 active:bg-surface-3">
+              <span />
+              <span className="block truncate text-[13.5px]"><b className="font-semibold text-ink">{r.ticker}</b> <span className="text-muted">{r.name}</span></span>
+              <span className="num text-[13.5px] text-faint" title={STATUS_HELP[r.cells[spec.id]?.s ?? 'blank'] || undefined}>{r.cells[spec.id]?.s === 'ok' ? fmt(r.cells[spec.id].v, spec.unit) : STATUS_TEXT[r.cells[spec.id]?.s ?? 'blank']}</span>
+            </button>
+          </li>
+        ))}
       </ol>
-      {rest.length > 0 && (
-        <p className="mt-2 text-[12px] text-muted">
-          Not ranked: {rest.map((r) => `${r.ticker} (${r.cells[spec.id]?.s === 'ok' ? 'negative' : STATUS_TEXT[r.cells[spec.id]?.s ?? 'blank'] === '—' ? 'no balance sheet' : STATUS_TEXT[r.cells[spec.id].s]})`).join(', ')}.
-        </p>
-      )}
     </div>
   );
 }

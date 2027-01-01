@@ -3,20 +3,17 @@ import type { Palette } from '../../lib/theme';
 import type { Status, Unit } from '../../lib/types';
 import { fmt, fmtChange, STATUS_HELP, STATUS_TEXT } from '../../lib/format';
 import { periodAxis, periodLabel } from '../../lib/periods';
-import { axisCommon, categoryAxisCommon, clippedRange, tipHTML, tone, tooltipBase, type TipRow } from './style';
+import { axisCommon, categoryAxisCommon, clippedRange, everyBarDated, solidBar, tipHTML, tone, tooltipBase, wholeAxis, type TipRow } from './style';
+import { average } from '../../lib/data';
 
-const axisFmt = (unit: Unit) => (v: number) => {
-  if (unit === 'pkr_mn') return Math.abs(v) < 10 && v !== 0 ? `${fmt(v, 'number', { digits: 1 })} mn` : fmt(v, unit, { compact: true });
-  if (unit === 'pct') return fmt(v, unit, { digits: 0 });
-  if (unit === 'x') return fmt(v, unit, { digits: 0 });
-  return fmt(v, unit, { digits: 0, currency: false });
-};
+/** Spread into a value axis to give it whole-number labels. */
+export const valueAxis = (p: Palette, w: ReturnType<typeof wholeAxis>) => ({ type: 'value' as const, ...axisCommon(p), min: w.min, max: w.max, interval: w.interval, axisLabel: { ...axisCommon(p).axisLabel, formatter: w.label } });
 
 export interface TimePoint {
   p: string;
   v: number | null;
   s?: Status;
-  /** Change vs a year earlier, shown in the tooltip. */
+  /** YoY change, shown in the tooltip. */
   yoy?: number | null;
   yoyKind?: 'pct' | 'pp';
   /** Extra context rows for the tooltip. */
@@ -25,18 +22,15 @@ export interface TimePoint {
 }
 
 /** Columns over time: flows (revenue, profit). Bars start at zero; losses fall below it in the negative colour. */
-export function columnsOverTime(p: Palette, o: { name: string; unit: Unit; points: TimePoint[]; source: string; compactNarrow?: boolean; highlightLast?: boolean }): EChartsOption {
+export function columnsOverTime(p: Palette, o: { name: string; unit: Unit; points: TimePoint[]; highlightLast?: boolean; width: number }): EChartsOption {
   const data = o.points.map((pt, i) => ({
     value: pt.v,
-    itemStyle: {
-      color: pt.v !== null && pt.v < 0 ? p.neg : o.highlightLast && i === o.points.length - 1 ? p.brand : p.data,
-      borderRadius: pt.v !== null && pt.v < 0 ? [0, 0, 2, 2] : [2, 2, 0, 0],
-    },
+    itemStyle: solidBar(p, pt.v !== null && pt.v < 0 ? p.neg : o.highlightLast && i === o.points.length - 1 ? p.brand : p.bar, { negative: pt.v !== null && pt.v < 0 }),
   }));
   return {
     grid: { left: 8, right: 8, top: 16, bottom: 4, containLabel: true },
-    xAxis: { type: 'category', data: o.points.map((pt) => periodAxis(pt.p)), ...categoryAxisCommon(p), axisLabel: { ...categoryAxisCommon(p).axisLabel, interval: 'auto' } },
-    yAxis: { type: 'value', ...axisCommon(p), axisLabel: { ...axisCommon(p).axisLabel, formatter: axisFmt(o.unit) }, splitNumber: 4 },
+    xAxis: { type: 'category', data: o.points.map((pt) => periodAxis(pt.p)), ...everyBarDated(p, o.points.map((pt) => periodAxis(pt.p)), o.width) },
+    yAxis: valueAxis(p, wholeAxis(o.points.map((pt) => pt.v), o.unit)),
     tooltip: {
       ...tooltipBase(p),
       trigger: 'axis',
@@ -45,12 +39,12 @@ export function columnsOverTime(p: Palette, o: { name: string; unit: Unit; point
         const i = (params as { dataIndex: number }[])[0].dataIndex;
         const pt = o.points[i];
         const rows: TipRow[] = [{ label: o.name, value: pt.v === null ? (pt.s ? STATUS_TEXT[pt.s] : '—') : fmt(pt.v, o.unit, { currency: o.unit === 'pkr_mn', compact: false }), bold: true }];
-        if (pt.yoy !== undefined) rows.push({ label: 'vs a year earlier', value: fmtChange(pt.yoy, pt.yoyKind ?? 'pct'), changeTone: tone(pt.yoy) });
+        if (pt.yoy !== undefined) rows.push({ label: 'YoY', value: fmtChange(pt.yoy, pt.yoyKind ?? 'pct'), changeTone: tone(pt.yoy) });
         if (pt.extra) rows.push(...pt.extra);
-        return tipHTML(p, periodLabel(pt.p), pt.subtitle ?? null, rows, o.source);
+        return tipHTML(p, periodLabel(pt.p), pt.subtitle ?? null, rows);
       },
     },
-    series: [{ type: 'bar', name: o.name, data, barMaxWidth: 22, barCategoryGap: '28%', universalTransition: true }],
+    series: [{ type: 'bar', name: o.name, data, barMaxWidth: 26, barCategoryGap: '30%', universalTransition: true }],
   };
 }
 
@@ -60,17 +54,17 @@ export interface LineSeries {
   points: TimePoint[];
   dashed?: boolean;
   width?: number;
-  /** Faint context line (e.g. sector median). */
+  /** Faint context line (e.g. sector average). */
   ghost?: boolean;
 }
 
 /** Lines over time with end labels instead of a legend. Gaps stay gaps. */
-export function linesOverTime(p: Palette, o: { unit: Unit; periods: string[]; series: LineSeries[]; source: string; endLabels?: boolean; zeroLine?: boolean; yMin?: number; yMax?: number; narrow?: boolean }): EChartsOption {
+export function linesOverTime(p: Palette, o: { unit: Unit; periods: string[]; series: LineSeries[]; endLabels?: boolean; zeroLine?: boolean; yMin?: number; narrow?: boolean }): EChartsOption {
   const idx = new Map(o.periods.map((pp, i) => [pp, i]));
   return {
     grid: { left: 8, right: o.endLabels && !o.narrow ? 118 : 12, top: 16, bottom: 4, containLabel: true },
     xAxis: { type: 'category', data: o.periods.map(periodAxis), boundaryGap: false, ...categoryAxisCommon(p) },
-    yAxis: { type: 'value', ...axisCommon(p), min: o.yMin, max: o.yMax, axisLabel: { ...axisCommon(p).axisLabel, formatter: axisFmt(o.unit) }, splitNumber: 4, scale: o.yMin === undefined },
+    yAxis: valueAxis(p, wholeAxis(o.series.flatMap((s) => s.points.map((x) => x.v)), o.unit, { zero: o.yMin === 0 || o.zeroLine })),
     tooltip: {
       ...tooltipBase(p),
       trigger: 'axis',
@@ -88,7 +82,7 @@ export function linesOverTime(p: Palette, o: { unit: Unit; periods: string[]; se
             changeTone: tone(pt?.yoy ?? null),
           };
         });
-        return tipHTML(p, periodLabel(period), null, rows, o.source);
+        return tipHTML(p, periodLabel(period), null, rows);
       },
     },
     series: o.series.map((s) => {
@@ -111,7 +105,8 @@ export function linesOverTime(p: Palette, o: { unit: Unit; periods: string[]; se
         emphasis: { focus: 'series' as const, lineStyle: { width: (s.width ?? 2) + 0.5 } },
         endLabel: o.endLabels && !o.narrow ? {
           show: true,
-          formatter: () => `${s.name}\n${last >= 0 ? fmt(data[last], o.unit) : ''}`,
+          // One line when it fits beside the chart, so stacked labels do not run into the dates below.
+          formatter: () => { const v = last >= 0 ? fmt(data[last], o.unit) : ''; return `${s.name}${s.name.length + v.length < 17 ? ' ' : '\n'}${v}`; },
           color: s.ghost ? p.muted : s.color,
           fontSize: 11,
           fontWeight: 600,
@@ -135,16 +130,17 @@ export interface RankRow {
 }
 
 /** Ranked horizontal bars. Negative values go left in the negative colour; the selected company is amber. */
-export function rankedBars(p: Palette, o: { rows: RankRow[]; unit: Unit; direction: 'higher' | 'lower' | 'neutral'; median?: number | null; highlight?: string | null; source: string; periodText: string; metricName: string; limit?: number }): EChartsOption {
+export function rankedBars(p: Palette, o: { rows: RankRow[]; unit: Unit; direction: 'higher' | 'lower' | 'neutral'; average?: number | null; highlight?: string | null; periodText: string; metricName: string }): EChartsOption {
   const ok = o.rows.filter((r) => r.v !== null).sort((a, b) => (o.direction === 'lower' ? a.v! - b.v! : b.v! - a.v!));
-  const shown = o.limit ? ok.slice(0, o.limit) : ok;
-  const ordered = [...shown].reverse(); // ECharts draws category axis bottom-up
-  const range = clippedRange(ok.map((r) => r.v!), { includeZero: true, q: 0.92, pad: 1.12 });
+  const ordered = [...ok].reverse(); // ECharts draws category axis bottom-up
+  const cut = clippedRange(ok.map((r) => r.v!), { includeZero: true, q: 0.92, pad: 1 });
+  const range = wholeAxis([], o.unit, { min: cut.min, max: cut.max, splits: 5 });
   return {
-    grid: { left: 4, right: 52, top: 6, bottom: 4, containLabel: true },
-    xAxis: { type: 'value', ...axisCommon(p), min: range.min, max: range.max, axisLabel: { ...axisCommon(p).axisLabel, formatter: axisFmt(o.unit) }, splitNumber: 3 },
+    grid: { left: 4, right: 52, top: 22, bottom: 4, containLabel: true },
+    xAxis: valueAxis(p, range),
     yAxis: {
       type: 'category',
+      triggerEvent: true, // company names open the company page, like the bars
       data: ordered.map((r) => r.ticker),
       ...categoryAxisCommon(p),
       axisLine: { show: false },
@@ -167,8 +163,8 @@ export function rankedBars(p: Palette, o: { rows: RankRow[]; unit: Unit; directi
           { label: o.metricName, value: fmt(r.v, o.unit), bold: true },
           { label: 'Rank in sector', value: `${rank} of ${ok.length}` },
         ];
-        if (o.median !== undefined && o.median !== null) rows.push({ label: 'Sector median', value: fmt(o.median, o.unit) });
-        return tipHTML(p, `${r.ticker} · ${r.name}`, o.periodText, rows, o.source);
+        if (o.average !== undefined && o.average !== null) rows.push({ label: 'Sector average', value: fmt(o.average, o.unit) });
+        return tipHTML(p, `${r.ticker} · ${r.name}`, o.periodText, rows);
       },
     },
     series: [{
@@ -178,8 +174,7 @@ export function rankedBars(p: Palette, o: { rows: RankRow[]; unit: Unit; directi
         return {
           value: Math.max(range.min, Math.min(range.max, r.v!)),
           itemStyle: {
-            color: r.ticker === o.highlight ? p.accent : r.v! < 0 ? p.neg : p.data,
-            borderRadius: r.v! < 0 ? [2, 0, 0, 2] : [0, 2, 2, 0],
+            ...solidBar(p, r.ticker === o.highlight ? p.accent : r.v! < 0 ? p.neg : p.bar, { flat: true, negative: r.v! < 0 }),
             decal: clippedHi || clippedLo ? { symbol: 'rect', dashArrayX: [1, 0], dashArrayY: [2, 3], rotation: -Math.PI / 4, color: 'rgba(255,255,255,0.35)' } : undefined,
           },
           label: {
@@ -190,18 +185,23 @@ export function rankedBars(p: Palette, o: { rows: RankRow[]; unit: Unit; directi
             fontSize: 11,
             fontWeight: 600,
             fontFamily: p.font,
+            distance: 3,
+            padding: [1, 3],
+            backgroundColor: p.surface, // keeps the figure readable where the average line passes behind it
           },
         };
       }),
-      barMaxWidth: 14,
+      barMaxWidth: 15,
       barCategoryGap: '34%',
       cursor: 'pointer',
-      markLine: o.median !== undefined && o.median !== null ? {
+      markLine: o.average !== undefined && o.average !== null ? {
         silent: true,
+        precision: 6, // ECharts would round 10.5% to 11%
+        z: 1,
         symbol: 'none',
         lineStyle: { color: p.muted, type: 'dashed', width: 1 },
-        label: { show: true, position: 'end', formatter: 'median', color: p.muted, fontSize: 10, fontFamily: p.font },
-        data: [{ xAxis: Math.max(range.min, Math.min(range.max, o.median)) }],
+        label: { show: true, position: 'end', formatter: 'average', color: p.muted, fontSize: 10, fontFamily: p.font },
+        data: [{ xAxis: Math.max(range.min, Math.min(range.max, o.average)) }],
       } : undefined,
       universalTransition: true,
     }],
@@ -241,20 +241,21 @@ export interface BubbleRow {
 
 /**
  * Valuation map: x = quality (e.g. ROE), y = price (e.g. P/E), bubble = market cap.
- * Dashed lines at the sector medians split it into four quadrants; the
+ * Dashed lines at the sector averages split it into four quadrants; the
  * "cheap and strong" corner (low y, high x) is tinted. Off-scale points are
  * pinned to the edge with an arrow so outliers never flatten everyone else.
  */
 export function valuationBubbles(p: Palette, o: {
   rows: BubbleRow[]; xUnit: Unit; yUnit: Unit; sizeUnit: Unit; xName: string; yName: string; sizeName: string;
-  periodText: string; source: string; highlight?: string | null; narrow?: boolean;
+  periodText: string; highlight?: string | null; narrow?: boolean;
 }): EChartsOption {
   const xs = o.rows.map((r) => r.x), ys = o.rows.map((r) => r.y);
-  const mx = medianOf(xs), my = medianOf(ys);
+  const mx = average(xs) ?? 0, my = average(ys) ?? 0;
   const yr0 = clippedRange(ys, { includeZero: true, q: 0.85, pad: 1.18 });
-  const yr = { ...yr0, max: niceCeil(yr0.max) };
+  const yr = wholeAxis([], o.yUnit, { min: 0, max: yr0.max, splits: 5 });
   const xr = clippedRange(xs, { includeZero: false, q: 0.95, pad: 1.2 });
-  const xMin = Math.min(xr.min, 0), xMax = niceCeil(xr.max);
+  const xa = wholeAxis([], o.xUnit, { min: xr.min, max: xr.max, splits: 6 });
+  const xMin = xa.min, xMax = xa.max;
   const sizes = o.rows.map((r) => r.size ?? 0);
   const sMax = Math.max(...sizes, 1);
   const radius = (s: number | null) => 10 + Math.sqrt(Math.max(0, s ?? 0) / sMax) * (o.narrow ? 30 : 44);
@@ -286,13 +287,11 @@ export function valuationBubbles(p: Palette, o: {
   return {
     grid: { left: 30, right: 24, top: 28, bottom: 28, containLabel: true },
     xAxis: {
-      type: 'value', name: o.xName, nameLocation: 'middle', nameGap: 28, min: xMin, max: xMax,
-      ...axisCommon(p), axisLabel: { ...axisCommon(p).axisLabel, formatter: axisFmt(o.xUnit) },
+      ...valueAxis(p, xa), name: o.xName, nameLocation: 'middle', nameGap: 28,
       splitLine: { show: false },
     },
     yAxis: {
-      type: 'value', name: o.yName, nameLocation: 'middle', nameGap: 40, min: 0, max: yr.max,
-      ...axisCommon(p), axisLabel: { ...axisCommon(p).axisLabel, formatter: axisFmt(o.yUnit) },
+      ...valueAxis(p, yr), name: o.yName, nameLocation: 'middle', nameGap: 40,
     },
     graphic: o.narrow ? [] : [
       corner('Expensive and weak', { left: 70 }, 52, p.faint),
@@ -310,8 +309,8 @@ export function valuationBubbles(p: Palette, o: {
           { label: o.yName, value: `${fmt(r.y, o.yUnit)}${off ? ' (off scale)' : ''}`, bold: true },
           { label: o.xName, value: fmt(r.x, o.xUnit), bold: true },
           { label: o.sizeName, value: fmt(r.size, o.sizeUnit, { compact: true, currency: true }) },
-          { label: 'Sector medians', value: `${fmt(my, o.yUnit)} · ${fmt(mx, o.xUnit)}` },
-        ], o.source);
+          { label: 'Sector averages', value: `${fmt(my, o.yUnit)} · ${fmt(mx, o.xUnit)}` },
+        ]);
       },
     },
     series: [{
@@ -340,12 +339,12 @@ export function valuationBubbles(p: Palette, o: {
       }),
       labelLayout: { hideOverlap: false, moveOverlap: 'shiftY' },
       markLine: {
-        silent: true, symbol: 'none',
+        silent: true, symbol: 'none', precision: 6,
         lineStyle: { color: p.lineStrong, type: 'dashed', width: 1 },
         label: { show: true, color: p.muted, fontSize: 10, fontFamily: p.font },
         data: [
-          { xAxis: mx, label: { formatter: `median ${fmt(mx, o.xUnit)}`, position: 'end' } },
-          { yAxis: my, label: { formatter: `median ${fmt(my, o.yUnit)}`, position: 'insideEndTop' } },
+          { xAxis: mx, label: { formatter: `average ${fmt(mx, o.xUnit)}`, position: 'end' } },
+          { yAxis: my, label: { formatter: `average ${fmt(my, o.yUnit)}`, position: 'insideEndTop' } },
         ],
       },
       markArea: {
@@ -356,19 +355,4 @@ export function valuationBubbles(p: Palette, o: {
       universalTransition: true,
     }],
   };
-}
-
-/** Round an axis maximum up to a readable step (5, 10, 25, 50…). */
-export function niceCeil(v: number) {
-  if (v <= 0) return v;
-  const mag = 10 ** Math.floor(Math.log10(v));
-  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * mag >= v) return m * mag;
-  return 10 * mag;
-}
-
-function medianOf(xs: number[]) {
-  const s = [...xs].sort((a, b) => a - b);
-  if (!s.length) return 0;
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }

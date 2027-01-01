@@ -37,6 +37,7 @@
   --neg-soft: #fbe6e3;
 
   --data: #3e4c45;
+  --bar: #4f8f70; /* bars: a calm green, so the latest one in brand green stands out */
   --data-2: #a9b6af;
   --data-3: #d6dfda;
   --grid: #e9eeeb;
@@ -89,6 +90,7 @@
   --neg-soft: #34160f;
 
   --data: #b9c7c0;
+  --bar: #4c8c6c;
   --data-2: #56655e;
   --data-3: #2b3832;
   --grid: #1c2723;

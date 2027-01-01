@@ -2,7 +2,13 @@ import type { ECharts } from 'echarts/core';
 import { track } from './analytics';
 import type { Palette } from './theme';
 
-export interface KeyItem { label: string; color: string; dashed?: boolean }
+export interface KeyItem {
+  label: string;
+  color: string;
+  dashed?: boolean;
+  /** Page to open when the name is clicked on screen. */
+  to?: string;
+}
 
 const safe = (s: string) => s.replace(/[^\w\-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
 
@@ -46,13 +52,6 @@ async function brandLogo(dark: boolean): Promise<HTMLCanvasElement> {
   return c;
 }
 
-/** Insight's sign on its own (the green wave, no lettering), drawn from the vector file so it stays sharp at any size. */
-async function brandSign(color: string) {
-  const svg = await (await fetch(`${import.meta.env.BASE_URL}brand/insight-favicon.svg`)).text();
-  const sized = svg.replace('width="44" height="48"', 'width="880" height="960"').replace(/#FEFEFE/gi, color);
-  return loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(sized)}`);
-}
-
 function wrap(ctx: CanvasRenderingContext2D, text: string, width: number) {
   text = text.replace(/PKR (\S+) (bn|mn)/g, 'PKR\u00a0$1\u00a0$2'); // never split an amount over two lines
   const lines: string[] = [];
@@ -67,19 +66,17 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number) {
 
 /**
  * The chart as a JPG that can travel on its own (WhatsApp groups, slides): the finding as a
- * title, Insight logo top right, Insight's sign as a faint watermark behind the chart, source at the foot.
+ * title, Insight logo top right, source at the foot.
  */
 export async function downloadChartJPG(chart: ECharts, o: { label: string; legend?: KeyItem[]; name: string; title: string; subtitle?: string; footer: string; palette: Palette; sector: string }) {
   const { palette: p } = o;
   const cssW = chart.getWidth();
   // At least about 1,600 px wide, so a chart saved from a phone is still sharp on a big screen.
   const s = Math.min(4, Math.max(2, 1600 / (cssW + 56)));
-  // Charts drawn on a transparent background, so the watermark shows through behind the bars and lines.
   chart.dispatchAction({ type: 'hideTip' });
-  const [img, logo, sign] = await Promise.all([
+  const [img, logo] = await Promise.all([
     loadImage(chart.getDataURL({ type: 'png', pixelRatio: s, backgroundColor: 'rgba(0,0,0,0)' })),
     brandLogo(p.theme === 'dark'),
-    brandSign('#008F3C'),
     document.fonts?.ready,
   ]);
 
@@ -107,13 +104,7 @@ export async function downloadChartJPG(chart: ECharts, o: { label: string; legen
   ctx.fillStyle = p.surface;
   ctx.fillRect(0, 0, W, canvas.height);
 
-  // Watermark, behind the chart
-  const markH = Math.min(img.height * 0.62, 210 * s);
-  const markW = (markH * sign.width) / sign.height;
-  ctx.globalAlpha = p.theme === 'dark' ? 0.09 : 0.06;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(sign, (W - markW) / 2, chartY + (img.height - markH) / 2, markW, markH);
-  ctx.globalAlpha = 1;
   ctx.drawImage(img, pad, chartY);
 
   ctx.drawImage(logo, W - pad - logoW, pad, logoW, logoH);

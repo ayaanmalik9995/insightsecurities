@@ -1,9 +1,9 @@
 # Conversion report: Pharmaceuticals
 
 - Workbook: `PSX_Pharma_Model_v2.xlsx` (sha256 2ed794f1fadb…)
-- Converted: 2026-12-17T13:33:15.083Z
+- Converted: 2027-01-01T16:01:51.556Z
 - Companies: 13 · quarterly rows: 521 · annual rows: 143 · price rows: 31680
-- Facts written: 13588 · metrics: 28
+- Facts written: 15151 · metrics: 31
 - Financials as of 2026-09-30 (2026Q3); balance sheets as of 2026-09-30 (2026Q3); prices to 2026-12-15
 - Recalculation checks: 1915 run, 0 differences
 
